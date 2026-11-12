@@ -20,7 +20,7 @@ Migrations: `cd services/api && alembic upgrade head` (Docker does this on API s
 ## API keys (server-side `.env` only; never in web/mobile code)
 | Variable | Enables | Without it |
 |---|---|---|
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | Real replies via OpenAI Responses API | Replies are labelled **DEMO MODE** |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Real replies via Groq Chat Completions API | Replies are labelled **DEMO MODE** |
 | `FISH_API_KEY`, `FISH_MODEL`, `FISH_REFERENCE_ID` | Fish Audio TTS (`/voice/synthesize`) | HTTP 503 "not configured" |
 | `STT_PROVIDER=openai` (+ `OPENAI_API_KEY`) | `/voice/transcribe` | HTTP 503 |
 Users set a per-workspace voice reference/speed/format in the Voice screen.
@@ -32,19 +32,19 @@ scripts/test.sh     # pytest (33) + web typecheck, vitest (3), next build
 All provider tests use mocked HTTP. No real-provider test exists; none was run.
 
 ## What works (verified by automated tests unless noted)
-Registration/login/logout (bcrypt, JWT in httpOnly cookie or Bearer, expiry), rate limiting on auth/voice (in-memory), personal + business workspaces with server-side membership checks and role levels (viewer/staff/admin/owner), cross-user and cross-workspace isolation (incl. prompt-content tests: personal memory never reaches business prompts and vice versa), conversations + persisted messages, demo mode, OpenAI adapter (mocked), chat commands `/task` and `/remember` (real local actions), tasks CRUD + filters, memory CRUD/search/export (personal only), business knowledge docs + contacts, human-handoff flag (AI stays silent afterwards), approvals + audit log, usage records, retention setting + purge job, Fish Audio adapter (mocked), STT adapter with upload validation (mocked), voice profile, Alembic migration (verified up/down on SQLite), dashboard UI (typechecks, builds; smoke-tested API only, UI not exercised in a browser).
+Registration/login/logout (bcrypt, JWT in httpOnly cookie or Bearer, expiry), rate limiting on auth/voice (in-memory), personal + business workspaces with server-side membership checks and role levels (viewer/staff/admin/owner), cross-user and cross-workspace isolation (incl. prompt-content tests: personal memory never reaches business prompts and vice versa), conversations + persisted messages, demo mode, Groq Chat Completions adapter (mocked; legacy OpenAI adapter retained), chat commands `/task` and `/remember` (real local actions), tasks CRUD + filters, memory CRUD/search/export (personal only), business knowledge docs + contacts, human-handoff flag (AI stays silent afterwards), approvals + audit log, usage records, retention setting + purge job, Fish Audio adapter (mocked), STT adapter with upload validation (mocked), voice profile, Alembic migration (verified up/down on SQLite), dashboard UI (typechecks, builds; smoke-tested API only, UI not exercised in a browser).
 
 ## Needs external credentials / accounts
-OpenAI key, Fish Audio key + voice reference ID, STT provider key, telephony accounts (not implemented at all).
+Groq key, Fish Audio key + voice reference ID, optional OpenAI STT key, telephony accounts (not implemented at all).
 
 ## Known limitations (honest list)
-- **Not verified in this environment:** PostgreSQL, Docker/Compose, CI workflow, Expo app, real OpenAI/Fish/STT calls, or browser behaviour of the UI. The current revision received static Python syntax checks; full automated tests and frontend build still need to run in an environment with dependencies/network access. Fish Audio request shape follows its documented REST contract from my knowledge; verify against current docs before relying on it.
+- **Not verified in this environment:** PostgreSQL, Docker/Compose, CI workflow, Expo app, real Groq/Fish/STT calls, or browser behaviour of the UI. The current revision received static Python syntax checks; full automated tests and frontend build still need to run in an environment with dependencies/network access. Fish Audio request shape follows its documented REST contract from my knowledge; verify against current docs before relying on it.
 - **Not implemented:** real-time voice gateway/streaming/interruption (`services/voice-gateway` is a placeholder), telephony adapters (contract only), calendar, email, contacts relationship timeline, analytics page, automations, multi-agent specialists, image/document understanding, appointment-request workflow beyond free-text + handoff, in-app voice recording UI, Anthropic/Gemini adapters, Redis (rate limits are per-process; no job queue), recording consent flow (only a setting flag).
 - Nav items for these are shown **disabled and labelled "planned"**.
 - Approvals record decisions only; **no executor performs the action**, and the API says so.
 - Logout increments a per-user token version and revokes all existing browser/mobile sessions for that user. There is no per-device session revocation, refresh-token flow, email verification, password reset, MFA, or workspace invites (staff membership currently needs DB insertion; see tests).
 - Memory is explicit/user-created only; no automatic extraction. Tamil/Hindi/code-switching is prompt-level only; accent/ASR quality is **untested**.
-- No PII redaction of provider payloads; chat content and workspace memory/knowledge are sent to the configured provider (OpenAI) when it is enabled. No silent fallback to other providers or to demo mode.
+- No PII redaction of provider payloads; chat content and workspace memory/knowledge are sent to the configured provider (Groq) when it is enabled. No silent fallback to other providers or to demo mode.
 - Retention purge deletes messages only; export covers memory only; no full account deletion endpoint.
 
 ## Security

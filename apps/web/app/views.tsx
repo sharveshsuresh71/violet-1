@@ -210,7 +210,7 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
           <div className="msgs" aria-live="polite">
             {msgs.length === 0 && !busy && (
               <div className="empty-chat">
-                <HuskyPet mode={mode} mood="idle" size={190} />
+                <HuskyPet mode={mode} mood="idle" size={230} />
                 <h3>What can I do for you?</h3>
                 <p className="muted">Type a message, or start with <b>/task</b> to add a task{ws.kind === "personal" ? " or /remember to save something" : ""}.</p>
                 <div className="chips">{prompts.map((p) => <button key={p} className="chip" onClick={() => { setText(p); box.current?.focus(); }}>{p}</button>)}</div>

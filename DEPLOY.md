@@ -48,7 +48,7 @@ Set these backend environment variables:
 | `SECRET_KEY` | Random secret of at least 32 characters; use a longer generated value |
 | `COOKIE_SECURE` | `true` |
 | `CORS_ORIGINS` | Add the exact Vercel origin after the frontend is created, e.g. `https://your-project.vercel.app` |
-| `OPENAI_API_KEY` | Optional; leave unset for demo mode |
+| `GROQ_API_KEY` | Optional; leave unset for demo mode |
 | `FISH_API_KEY` | Optional; required for Fish Audio TTS |
 
 Generate a secret locally with Python:

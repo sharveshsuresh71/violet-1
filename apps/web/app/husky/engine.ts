@@ -59,7 +59,7 @@ vec2 map(vec3 p){
   vec3 hr = HR();
   float head = sdE(q, hr);
   // wide fluffy cheek ruff (husky jowls)
-  float ruff = sdE(q - vec3(sign(q.x)*mix(.33,.3,B), -.17, .02), vec3(mix(.27,.25,B), mix(.27,.24,B), mix(.32,.3,B)));
+  float ruff = sdE(q - vec3(sign(q.x)*mix(.33,.3,B), -.17, .02), vec3(mix(.30,.28,B), mix(.29,.27,B), mix(.34,.32,B)));
   head = smin(head, ruff, .13);
   // long wedge muzzle
   float mz = mix(.47,.56,B); vec3 mr = mix(vec3(.18,.15,.34), vec3(.17,.145,.44), B);
@@ -96,7 +96,7 @@ vec2 map(vec3 p){
   eq.xy = rot(tilt)*eq.xy;
   float taper = 1.3 - .95*smoothstep(-.3, .4, eq.y);
   eq.x /= taper;
-  float eh = mix(.32,.4,B);
+  float eh = mix(.38,.46,B);
   float ear = sdE(eq, vec3(.17, eh, .085));
   res.x = smin(res.x, ear, .05);
   res = um(res, vec2(sdE(eq - vec3(0.,-.03,.045), vec3(.115, eh*.8, .05)), INNER));
@@ -220,12 +220,12 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float id){
   else { base = furColor(p, streak); }
 
   if(id == FUR || id == INNER){
-    vec3 fp = p*vec3(78.,20.,78.);
+    vec3 fp = p*vec3(96.,24.,96.);
     float f0 = vnoise(fp), fx = vnoise(fp+vec3(.7,0,0)), fz = vnoise(fp+vec3(0,0,.7));
     vec3 fp2 = p*vec3(30.,9.,30.);
     float g0 = vnoise(fp2), gx = vnoise(fp2+vec3(.6,0,0)), gz = vnoise(fp2+vec3(0,0,.6));
     n = normalize(n + .55*vec3(fx-f0, 0., fz-f0) + .35*vec3(gx-g0, 0., gz-g0));
-    base *= .84 + .3*f0;
+    base *= .80 + .36*f0;
   }
   float ndl = dot(n, L);
   float wrap = clamp((ndl + .6)/1.6, 0., 1.);
@@ -304,7 +304,7 @@ export class HuskyEngine {
   canvas: HTMLCanvasElement;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
+    const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error("WebGL unavailable");
     this.gl = gl;
     const sh = (type: number, src: string) => {
@@ -338,7 +338,7 @@ export class HuskyEngine {
   poke() { this.bounce = 1; }
 
   resize(cssW: number, cssH: number, dpr: number) {
-    const s = Math.min(dpr, 1.75) * this.scale;
+    const s = Math.min(dpr, 2) * this.scale;
     const w = Math.max(2, Math.round(cssW * s)), h = Math.max(2, Math.round(cssH * s));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
   }

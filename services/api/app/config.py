@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 20
     redis_url: str | None = None
 
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1-mini"
     openai_base_url: str = "https://api.openai.com/v1"

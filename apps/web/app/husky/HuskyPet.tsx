@@ -100,9 +100,9 @@ export function HuskyAvatar({ mode, mood = "idle", size = 30 }: { mode: HuskyMod
 
 /* Pup / big dog preference, remembered on this device. */
 export function useHuskyMode(): [HuskyMode, (m: HuskyMode) => void] {
-  const [mode, setMode] = useState<HuskyMode>("pup");
-  useEffect(() => { try { const v = localStorage.getItem("violet-husky"); if (v === "pup" || v === "big") setMode(v); } catch { /* storage blocked */ } }, []);
-  const set = (m: HuskyMode) => { setMode(m); try { localStorage.setItem("violet-husky", m); } catch { /* ignore */ } window.dispatchEvent(new CustomEvent("violet-husky", { detail: m })); };
+  const [mode, setMode] = useState<HuskyMode>("big");
+  useEffect(() => { try { const v = localStorage.getItem("violet-husky-v2"); if (v === "pup" || v === "big") setMode(v); } catch { /* storage blocked */ } }, []);
+  const set = (m: HuskyMode) => { setMode(m); try { localStorage.setItem("violet-husky-v2", m); } catch { /* ignore */ } window.dispatchEvent(new CustomEvent("violet-husky", { detail: m })); };
   useEffect(() => { const on = (e: Event) => setMode((e as CustomEvent<HuskyMode>).detail); window.addEventListener("violet-husky", on); return () => window.removeEventListener("violet-husky", on); }, []);
   return [mode, set];
 }
@@ -111,7 +111,7 @@ export function ModeSwitch({ mode, setMode }: { mode: HuskyMode; setMode: (m: Hu
   return (
     <div className="mode-switch" role="radiogroup" aria-label="Husky mode">
       <button role="radio" aria-checked={mode === "pup"} onClick={() => setMode("pup")}>🐶 Pup mode</button>
-      <button role="radio" aria-checked={mode === "big"} onClick={() => setMode("big")}>🐕 Big dog mode</button>
+      <button role="radio" aria-checked={mode === "big"} onClick={() => setMode("big")}>🐺 Medium husky</button>
     </div>
   );
 }

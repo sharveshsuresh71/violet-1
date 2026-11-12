@@ -139,7 +139,7 @@ export default function Home() {
     { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", icon: (theme === "dark" ? "sun" : "moon") as IconName, run: () => setTheme(theme === "dark" ? "light" : "dark") },
     ...(me?.workspaces ?? []).filter((w) => w.id !== wsId).map((w) => ({ id: "ws-" + w.id, label: `Switch to ${w.name}`, hint: w.kind, icon: "swap" as IconName, run: () => { setWsId(w.id); go("overview"); } })),
     { id: "pup", label: "Pup mode", hint: "Husky", icon: "spark" as IconName, run: () => setMode("pup") },
-    { id: "big", label: "Big dog mode", hint: "Husky", icon: "spark" as IconName, run: () => setMode("big") },
+    { id: "big", label: "Medium husky mode", hint: "Husky", icon: "spark" as IconName, run: () => setMode("big") },
     { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
   ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
 

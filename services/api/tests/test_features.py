@@ -4,7 +4,7 @@ import httpx
 import pytest
 from app.config import Settings, get_settings
 from app.main import app
-from app.providers.llm import OpenAIProvider, ProviderError, get_llm
+from app.providers.llm import GroqProvider, OpenAIProvider, ProviderError, get_llm
 from app.providers.tts import FishAudioTTS, TTSError, get_tts
 from .conftest import auth_headers
 
@@ -53,6 +53,53 @@ def test_ai_provider_error_keeps_user_message_no_fake_reply(client, user_a):
     r = client.post(f"/api/v1/conversations/{c['id']}/messages", json={"content": "hi"}, headers=user_a)
     assert r.status_code == 504
     assert [m["role"] for m in client.get(f"/api/v1/conversations/{c['id']}/messages", headers=user_a).json()] == ["user"]
+
+
+def test_groq_adapter_success_and_errors():
+    seen = {}
+
+    def handler(req: httpx.Request):
+        seen["auth"] = req.headers["authorization"]
+        seen["url"] = str(req.url)
+        seen["body"] = req.read().decode()
+        return httpx.Response(200, json={
+            "model": "llama-3.3-70b-versatile",
+            "choices": [{"message": {"content": "Hello from Groq"}}],
+            "usage": {"prompt_tokens": 7, "completion_tokens": 4},
+        })
+
+    settings = S(groq_api_key="gsk-test")
+    result = run(GroqProvider(settings, httpx.MockTransport(handler)).generate(
+        "You are Violet", [{"role": "user", "content": "hello"}]
+    ))
+    assert result.text == "Hello from Groq"
+    assert result.provider == "groq" and result.output_tokens == 4
+    assert seen["url"].endswith("/chat/completions")
+    assert seen["auth"] == "Bearer gsk-test"
+    assert '"role": "system"' in seen["body"]
+
+    for status in (401, 429, 500):
+        provider = GroqProvider(
+            settings,
+            httpx.MockTransport(lambda req, code=status: httpx.Response(code, json={"error": "do-not-leak"})),
+        )
+        with pytest.raises(ProviderError) as error:
+            run(provider.generate("system", [{"role": "user", "content": "private"}]))
+        assert "do-not-leak" not in str(error.value)
+
+    def timeout(req):
+        raise httpx.ReadTimeout("slow")
+    with pytest.raises(ProviderError) as error:
+        run(GroqProvider(settings, httpx.MockTransport(timeout)).generate("s", []))
+    assert error.value.status == 504
+
+
+def test_groq_is_preferred_when_both_llm_keys_exist():
+    from app.providers.llm import get_llm
+    from unittest.mock import patch
+    settings = S(groq_api_key="gsk-test", openai_api_key="sk-test")
+    with patch("app.providers.llm.get_settings", return_value=settings):
+        assert isinstance(get_llm(), GroqProvider)
 
 
 def test_openai_adapter_success_and_errors():
