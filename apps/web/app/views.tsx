@@ -1,0 +1,498 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { api, ApiError, type Workspace } from "../lib/api";
+import { Icon } from "./icons";
+import { Empty, HuskyAvatar, HuskyPet, ModeSwitch, PageHead, Skeleton, useHuskyMode, useToast, type HuskyMood } from "./ui";
+
+export type Go = (view: string, seed?: string) => void;
+type P = { ws: Workspace };
+const msg = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach the server. Check your connection and try again.");
+const fmtTime = (s: string) => new Date(s).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const fmtDate = (s: string) => new Date(s).toLocaleDateString([], { month: "short", day: "numeric" });
+
+function useLoad<T>(path: string, ws: Workspace) {
+  const [data, setData] = useState<T | null>(null);
+  const [err, setErr] = useState("");
+  const reload = useCallback(async () => {
+    try { setData(await api<T>(path, { workspaceId: ws.id })); setErr(""); } catch (e) { setErr(msg(e)); }
+  }, [path, ws.id]);
+  useEffect(() => { void reload(); }, [reload]);
+  return { data, err, reload };
+}
+
+/* ───────────────────────── Overview ───────────────────────── */
+type OverviewData = {
+  counts: Record<string, number>;
+  usage: { llm_tokens: number; tts_characters: number };
+  ai_mode: string;
+  providers: { provider: string; kind: string; status: string }[];
+};
+type TaskT = { id: string; title: string; status: string; due_at: string | null };
+
+export function Overview({ ws, name, go }: P & { name: string; go: Go }) {
+  const { data, err } = useLoad<OverviewData>("/overview", ws);
+  const tasks = useLoad<TaskT[]>("/tasks?status=open", ws);
+  const [q, setQ] = useState("");
+  const [mood, setMood] = useState<HuskyMood>("idle");
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useHuskyMode();
+  const calm = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const h = new Date().getHours();
+  const hello = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const first = name.split(" ")[0];
+
+  const feel = (m: HuskyMood, ms = 5000) => { setMood(m); clearTimeout(calm.current); calm.current = setTimeout(() => setMood("idle"), ms); };
+  useEffect(() => () => clearTimeout(calm.current), []);
+
+  async function command(e: FormEvent) {
+    e.preventDefault();
+    const text = q.trim(); if (!text || busy) return;
+    setBusy(true); setMood("thinking"); setReply("");
+    try {
+      const r = await api<{ handled: boolean; reply: string; mood: HuskyMood; action: { type: string; view?: string; mode?: "pup" | "big" } | null }>(
+        "/commands", { body: { text }, workspaceId: ws.id });
+      if (!r.handled) { setQ(""); go("assistant", text); return; }   // not a command: it's a question for the assistant
+      setQ(""); setReply(r.reply); feel(r.mood);
+      if (r.action?.type === "refresh") { void tasks.reload(); }
+      else if (r.action?.type === "go" && r.action.view) go(r.action.view);
+      else if (r.action?.type === "mode" && r.action.mode) setMode(r.action.mode);
+    } catch (x) { setReply(msg(x)); feel("sad"); } finally { setBusy(false); }
+  }
+
+  if (err) return <div className="err" role="alert">{err}</div>;
+  if (!data) return <div className="stack"><Skeleton h={170} /><Skeleton h={100} /></div>;
+  const c = data.counts;
+  const attention = (c.pending_approvals ?? 0) + (c.handoffs ?? 0);
+  const live = data.ai_mode === "live";
+  const stats: { key: string; label: string; value: number; go?: string; hot?: boolean }[] = [
+    { key: "open_tasks", label: "Open tasks", value: c.open_tasks ?? 0, go: "tasks" },
+    { key: "pending_approvals", label: "Waiting for approval", value: c.pending_approvals ?? 0, go: "trust", hot: (c.pending_approvals ?? 0) > 0 },
+    ...(ws.kind === "business" ? [{ key: "handoffs", label: "Handed to a human", value: c.handoffs ?? 0, go: "assistant", hot: (c.handoffs ?? 0) > 0 }] : []),
+    { key: "conversations", label: "Conversations", value: c.conversations ?? 0, go: "assistant" },
+    { key: "messages", label: "Messages", value: c.messages ?? 0 },
+  ];
+
+  return (
+    <div className="stack-lg">
+      <section className="card hero">
+        <div className="pet-stage">
+          <HuskyPet mode={mode} mood={mood} size="100%" />
+          <ModeSwitch mode={mode} setMode={setMode} />
+        </div>
+        <div>
+          <h2>{hello}, {first}.</h2>
+          <p className="muted" style={{ marginTop: 6 }}>
+            {attention > 0 ? `${attention} ${attention === 1 ? "thing needs" : "things need"} your attention in ${ws.name}.` : `Everything in ${ws.name} is up to date.`}
+          </p>
+          <form className="ask" onSubmit={(e) => void command(e)}>
+            <input aria-label="Command Violet" value={q} onChange={(e) => setQ(e.target.value)} maxLength={2000}
+              placeholder={ws.kind === "personal" ? "Tell Violet what to do…  “remind me to call Priya”" : "Tell Violet what to do, or ask about the business…"} />
+            <button className="btn" disabled={!q.trim() || busy}><Icon name="send" />{busy ? "…" : "Go"}</button>
+          </form>
+          <div className="chips" style={{ marginTop: 10 }}>
+            {["show my tasks", "help", ...(ws.kind === "personal" ? ["remember I prefer mornings"] : ["open knowledge"])].map((p) => <button key={p} type="button" className="chip" onClick={() => setQ(p)}>{p}</button>)}
+          </div>
+          {reply && <div className="pet-reply" role="status" aria-live="polite">{reply}</div>}
+        </div>
+        <span className={`pill ${live ? "ok" : "warn"}`} title={live ? "" : "Add an OpenAI key on the server to get real replies"}>
+          <span className="dot" />{live ? "Live AI" : "Demo mode"}
+        </span>
+      </section>
+
+      <section className="stats" aria-label="Summary">
+        {stats.map((s) => s.go
+          ? <button key={s.key} className={`stat ${s.hot ? "hot" : ""}`} onClick={() => go(s.go!)}><b className="tnum">{s.value}</b><span>{s.label}</span></button>
+          : <div key={s.key} className="stat"><b className="tnum">{s.value}</b><span>{s.label}</span></div>)}
+      </section>
+
+      <div className="two">
+        <section className="card">
+          <div className="row" style={{ marginBottom: 6 }}><h3 className="grow">Up next</h3><button className="btn quiet sm" onClick={() => go("tasks")}>All tasks</button></div>
+          {!tasks.data ? <Skeleton h={44} n={3} /> : tasks.data.length === 0
+            ? <p className="muted" style={{ padding: "18px 0" }}>Nothing open. Try “/task Call the supplier” in the assistant.</p>
+            : tasks.data.slice(0, 5).map((t) => (
+              <div className="list-row" key={t.id}>
+                <span className="grow">{t.title}</span>
+                {t.due_at && <span className={`due ${new Date(t.due_at) < new Date() ? "late" : ""}`}>{fmtDate(t.due_at)}</span>}
+              </div>))}
+        </section>
+
+        <section className="card">
+          <h3 style={{ marginBottom: 6 }}>Connections</h3>
+          {data.providers.filter((p) => p.status !== "not_implemented").map((p) => (
+            <div className="list-row" key={p.provider + p.kind}>
+              <span className="grow">{p.provider}<span className="muted small"> · {p.kind}</span></span>
+              <span className={`pill ${p.status === "configured" ? "ok" : "plain"}`}>{p.status === "configured" ? "Connected" : "Not set up"}</span>
+            </div>))}
+          {data.providers.some((p) => p.status === "not_implemented") && (
+            <div className="list-row small muted">Planned: {[...new Set(data.providers.filter((p) => p.status === "not_implemented").map((p) => p.provider))].join(", ")}</div>)}
+          <div className="list-row small muted">
+            <span className="grow tnum">{data.usage.llm_tokens.toLocaleString()} AI tokens used</span>
+            <span className="tnum">{data.usage.tts_characters.toLocaleString()} voice characters</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── Assistant ───────────────────────── */
+type Conv = { id: string; title: string; status?: string };
+type M = { id: string; role: string; content: string; created_at: string; is_demo: boolean };
+
+export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSeed: () => void }) {
+  const toast = useToast();
+  const convs = useLoad<Conv[]>("/conversations", ws);
+  const [cid, setCid] = useState("");
+  const [msgs, setMsgs] = useState<M[]>([]);
+  const [text, setText] = useState(seed ?? "");
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [mode] = useHuskyMode();
+  const end = useRef<HTMLDivElement>(null);
+  const cur = convs.data?.find((c) => c.id === cid);
+
+  useEffect(() => { if (seed) { setText(seed); clearSeed(); box.current?.focus(); } }, [seed, clearSeed]);
+  useEffect(() => {
+    if (!cid) return;
+    api<M[]>(`/conversations/${cid}/messages`, { workspaceId: ws.id }).then(setMsgs).catch((e) => toast(msg(e), true));
+  }, [cid, ws.id, toast]);
+  useEffect(() => { end.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [msgs, busy]);
+  useEffect(() => { const el = box.current; if (el) { el.style.height = "40px"; el.style.height = Math.min(el.scrollHeight, 180) + "px"; } }, [text]);
+
+  function fresh() { setCid(""); setMsgs([]); setText(""); box.current?.focus(); }
+
+  async function send(e?: FormEvent) {
+    e?.preventDefault();
+    const content = text.trim();
+    if (!content || busy) return;
+    let id = cid;
+    setBusy(true);
+    try {
+      if (!id) { const c = await api<Conv>("/conversations", { body: {}, workspaceId: ws.id }); id = c.id; setCid(id); }
+      setText("");
+      const r = await api<{ user_message: M; assistant_message: M | null }>(`/conversations/${id}/messages`, { body: { content }, workspaceId: ws.id });
+      setMsgs((m) => [...m, r.user_message, ...(r.assistant_message ? [r.assistant_message] : [])]);
+      void convs.reload();
+    } catch (x) {
+      toast(msg(x), true); setText(content);
+      if (id) api<M[]>(`/conversations/${id}/messages`, { workspaceId: ws.id }).then(setMsgs).catch(() => {});
+    } finally { setBusy(false); }
+  }
+  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+  }
+  async function handoff() {
+    try { await api(`/conversations/${cid}/handoff`, { method: "POST", workspaceId: ws.id }); toast("Handed off. Violet stays quiet in this conversation."); void convs.reload(); }
+    catch (e) { toast(msg(e), true); }
+  }
+  const copy = (s: string) => navigator.clipboard?.writeText(s).then(() => toast("Copied"));
+
+  const prompts = ws.kind === "personal"
+    ? ["/task Book dentist appointment", "/remember I prefer replies in Tamil", "Help me plan tomorrow"]
+    : ["/task Follow up with new enquiries", "What are our opening hours?", "Draft a reply to a delayed order"];
+
+  return (
+    <>
+      <PageHead title="Assistant" sub={ws.kind === "personal" ? "Your private space. Violet only uses what you've saved to Memory." : "Violet answers from your Business Knowledge and hands off to you when asked."}>
+        <button className="btn ghost" onClick={fresh}><Icon name="plus" />New chat</button>
+      </PageHead>
+      <div className="chat-wrap">
+        <aside className="card convs flat" aria-label="Conversations">
+          {convs.data?.length === 0 && <p className="muted small" style={{ padding: 8 }}>Your conversations will show up here.</p>}
+          {convs.data?.map((c) => (
+            <button key={c.id} className="c" aria-current={c.id === cid} onClick={() => setCid(c.id)}>{c.title}</button>))}
+        </aside>
+
+        <section className="card thread" aria-label="Chat">
+          {cur?.status === "handoff_requested" && <div className="handoff-banner"><Icon name="users" />A human has been asked to take over. Violet won&apos;t reply here.</div>}
+          <div className="msgs" aria-live="polite">
+            {msgs.length === 0 && !busy && (
+              <div className="empty-chat">
+                <HuskyPet mode={mode} mood="idle" size={190} />
+                <h3>What can I do for you?</h3>
+                <p className="muted">Type a message, or start with <b>/task</b> to add a task{ws.kind === "personal" ? " or /remember to save something" : ""}.</p>
+                <div className="chips">{prompts.map((p) => <button key={p} className="chip" onClick={() => { setText(p); box.current?.focus(); }}>{p}</button>)}</div>
+              </div>)}
+            {msgs.map((m) => (
+              <div key={m.id} className={`msg ${m.role}`}>
+                {m.role !== "user" && <HuskyAvatar mode={mode} size={34} />}
+                <div>
+                  <div className="bubble">{m.content}</div>
+                  <div className="meta">
+                    <time>{fmtTime(m.created_at)}</time>{m.is_demo && <span>Demo reply</span>}
+                    <button onClick={() => copy(m.content)} aria-label="Copy message">Copy</button>
+                  </div>
+                </div>
+              </div>))}
+            {busy && <div className="msg assistant"><HuskyAvatar mode={mode} mood="thinking" size={34} /><div className="bubble"><span className="typing" role="status" aria-label="Violet is thinking"><i /><i /><i /></span></div></div>}
+            <div ref={end} />
+          </div>
+          <form className="composer" onSubmit={send}>
+            <div className="box">
+              <textarea ref={box} aria-label="Message" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} placeholder="Message Violet" maxLength={8000} />
+              <button className="btn icon" disabled={busy || !text.trim()} aria-label="Send"><Icon name="send" /></button>
+            </div>
+            <div className="row small muted">
+              <span className="grow">Enter to send · Shift+Enter for a new line</span>
+              {ws.kind === "business" && cid && cur?.status !== "handoff_requested" && <button type="button" className="btn quiet sm" onClick={handoff}><Icon name="users" />Hand off to a human</button>}
+            </div>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Tasks ───────────────────────── */
+export function Tasks({ ws }: P) {
+  const toast = useToast();
+  const [filter, setFilter] = useState<"" | "open" | "done">("open");
+  const { data, err, reload } = useLoad<(TaskT & { notes?: string | null })[]>(`/tasks${filter ? `?status=${filter}` : ""}`, ws);
+  const [title, setTitle] = useState("");
+  const [due, setDue] = useState("");
+  const run = async (f: () => Promise<unknown>, ok?: string) => { try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); } };
+
+  return (
+    <>
+      <PageHead title="Tasks" sub="Add one here, or tell Violet with “/task …” in the assistant.">
+        <div className="seg" role="group" aria-label="Filter">
+          {([["open", "Open"], ["done", "Done"], ["", "All"]] as const).map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+        </div>
+      </PageHead>
+      <div className="stack">
+        <form className="quick" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; void run(async () => { await api("/tasks", { body: { title: title.trim(), due_at: due ? new Date(due).toISOString() : null }, workspaceId: ws.id }); setTitle(""); setDue(""); }, "Task added"); }}>
+          <input aria-label="Task title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs doing?" />
+          <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          <button className="btn" disabled={!title.trim()}><Icon name="plus" />Add task</button>
+        </form>
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={56} n={3} />}
+        {data?.map((t) => {
+          const late = t.status === "open" && t.due_at && new Date(t.due_at) < new Date(new Date().toDateString());
+          return (
+            <div className={`item ${t.status === "done" ? "done" : ""}`} key={t.id}>
+              <input type="checkbox" className="check" aria-label={`Mark “${t.title}” ${t.status === "done" ? "open" : "done"}`} checked={t.status === "done"}
+                onChange={() => run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { status: t.status === "done" ? "open" : "done" }, workspaceId: ws.id }))} />
+              <span className="grow t">{t.title}</span>
+              {t.due_at && <span className={`due ${late ? "late" : ""}`}>{late ? "Overdue · " : ""}{fmtDate(t.due_at)}</span>}
+              <span className="actions"><button className="btn quiet danger sm icon" aria-label={`Delete “${t.title}”`} onClick={() => run(() => api(`/tasks/${t.id}`, { method: "DELETE", workspaceId: ws.id }), "Task deleted")}><Icon name="trash" /></button></span>
+            </div>);
+        })}
+        {data?.length === 0 && <Empty icon="check" title={filter === "done" ? "Nothing finished yet" : "You're all caught up"}>{filter === "done" ? "Completed tasks will appear here." : "Add a task above to get started."}</Empty>}
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Memory ───────────────────────── */
+type Mem = { id: string; category: string; content: string };
+const CATS = ["fact", "preference", "instruction", "context", "task_history"];
+export function Memory({ ws }: P) {
+  const toast = useToast();
+  const [q, setQ] = useState("");
+  const { data, err, reload } = useLoad<Mem[]>(`/memory${q ? `?q=${encodeURIComponent(q)}` : ""}`, ws);
+  const [content, setContent] = useState("");
+  const [cat, setCat] = useState("fact");
+  const [edit, setEdit] = useState("");
+  const [txt, setTxt] = useState("");
+  const run = async (f: () => Promise<unknown>, ok?: string) => { try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); } };
+  async function exportAll() {
+    try {
+      const d = await api<unknown>("/memory/export", { workspaceId: ws.id });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
+      a.download = "violet-memory.json"; a.click(); toast("Memory exported");
+    } catch (x) { toast(msg(x), true); }
+  }
+  return (
+    <>
+      <PageHead title="Memory" sub="Only what you save here, or with “/remember”, is shared with Violet. It never reaches business workspaces.">
+        <button className="btn ghost" onClick={exportAll}><Icon name="download" />Export JSON</button>
+      </PageHead>
+      <div className="stack">
+        <form className="quick" onSubmit={(e) => { e.preventDefault(); if (content.trim()) void run(async () => { await api("/memory", { body: { content: content.trim(), category: cat }, workspaceId: ws.id }); setContent(""); }, "Saved to memory"); }}>
+          <select aria-label="Category" style={{ maxWidth: 160, border: 0, background: "var(--violet-soft)", fontWeight: 550 }} value={cat} onChange={(e) => setCat(e.target.value)}>{CATS.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}</select>
+          <input aria-label="Memory" value={content} onChange={(e) => setContent(e.target.value)} placeholder="Something Violet should remember" />
+          <button className="btn" disabled={!content.trim()}>Save</button>
+        </form>
+        <div className="row"><Icon name="search" /><input aria-label="Search memory" placeholder="Search memories" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={56} n={3} />}
+        {data?.map((m) => (
+          <div className="item" key={m.id}>
+            <span className="pill">{m.category.replace("_", " ")}</span>
+            {edit === m.id
+              ? <form className="row grow" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api(`/memory/${m.id}`, { method: "PATCH", body: { content: txt }, workspaceId: ws.id }); setEdit(""); }, "Memory updated"); }}>
+                <input aria-label="Edit memory" autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} /><button className="btn sm">Save</button><button type="button" className="btn ghost sm" onClick={() => setEdit("")}>Cancel</button></form>
+              : <><span className="grow">{m.content}</span>
+                <span className="actions">
+                  <button className="btn quiet sm icon" aria-label="Edit memory" onClick={() => { setEdit(m.id); setTxt(m.content); }}><Icon name="edit" /></button>
+                  <button className="btn quiet danger sm icon" aria-label="Delete memory" onClick={() => run(() => api(`/memory/${m.id}`, { method: "DELETE", workspaceId: ws.id }), "Memory deleted")}><Icon name="trash" /></button>
+                </span></>}
+          </div>))}
+        {data?.length === 0 && <Empty icon="brain" title={q ? "No matches" : "Nothing remembered yet"}>{q ? "Try a different word." : "Save a preference or fact above and Violet will use it in your chats."}</Empty>}
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Voice ───────────────────────── */
+type VP = { name: string; reference_id: string | null; speed: number; language: string; audio_format: string; greeting: string; tts_configured: boolean; stt_configured: boolean };
+export function Voice({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<VP>("/voice/profile", ws);
+  const [f, setF] = useState<Partial<VP>>({});
+  const [text, setText] = useState("Hello, I'm Violet. How can I help?");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (data) setF(data); }, [data]);
+  async function save() {
+    try {
+      await api("/voice/profile", { method: "PUT", workspaceId: ws.id, body: { reference_id: f.reference_id || null, speed: Number(f.speed), language: f.language, audio_format: f.audio_format, greeting: f.greeting } });
+      toast("Voice saved"); await reload();
+    } catch (x) { toast(msg(x), true); }
+  }
+  async function test() {
+    setBusy(true);
+    try { const b = await api<Blob>("/voice/synthesize", { body: { text }, workspaceId: ws.id, raw: true }); setUrl(URL.createObjectURL(b)); }
+    catch (x) { toast(msg(x), true); } finally { setBusy(false); }
+  }
+  if (err) return <div className="err" role="alert">{err}</div>;
+  if (!data) return <Skeleton h={140} n={3} />;
+  return (
+    <>
+      <PageHead title="Voice" sub="Choose how Violet sounds. Audio is generated on request. Live phone conversations aren't available yet." />
+      <div className="stack">
+        <div className="row wrap">
+          <span className={`pill ${data.tts_configured ? "ok" : "warn"}`}><span className="dot" />Speech: {data.tts_configured ? "ready" : "not set up"}</span>
+          <span className={`pill ${data.stt_configured ? "ok" : "warn"}`}><span className="dot" />Listening: {data.stt_configured ? "ready" : "not set up"}</span>
+        </div>
+        <section className="card">
+          <div className="form-grid">
+            <label className="f full">Fish Audio voice ID<input value={f.reference_id ?? ""} onChange={(e) => setF({ ...f, reference_id: e.target.value })} placeholder="Paste a reference ID" /></label>
+            <label className="f">Speed <span className="hint">0.5 to 2</span><input type="number" step="0.1" min="0.5" max="2" value={f.speed ?? 1} onChange={(e) => setF({ ...f, speed: Number(e.target.value) })} /></label>
+            <label className="f">Language<select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{[["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["ta-en", "Tamil + English"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="f">Audio format<select value={f.audio_format} onChange={(e) => setF({ ...f, audio_format: e.target.value })}>{["mp3", "wav", "opus"].map((l) => <option key={l}>{l}</option>)}</select></label>
+            <label className="f full">Greeting<input value={f.greeting ?? ""} onChange={(e) => setF({ ...f, greeting: e.target.value })} /></label>
+          </div>
+          <div className="row" style={{ marginTop: 18 }}><button className="btn" onClick={save}>Save voice</button></div>
+        </section>
+        <section className="card">
+          <h3 style={{ marginBottom: 12 }}>Try it</h3>
+          <div className="row"><input aria-label="Text to speak" value={text} onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={busy || !text.trim()} onClick={test}><Icon name="mic" />{busy ? "Generating…" : "Speak"}</button></div>
+          {url && <audio controls src={url} autoPlay style={{ width: "100%", marginTop: 14 }} />}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Knowledge ───────────────────────── */
+type Doc = { id: string; title: string; content: string };
+export function Knowledge({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<Doc[]>("/knowledge", ws);
+  const [t, setT] = useState("");
+  const [c, setC] = useState("");
+  const run = async (f: () => Promise<unknown>, ok: string) => { try { await f(); toast(ok); await reload(); } catch (x) { toast(msg(x), true); } };
+  return (
+    <>
+      <PageHead title="Business knowledge" sub="The receptionist answers only from these documents. Admins and owners can edit." />
+      <div className="stack">
+        <form className="card stack" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("/knowledge", { body: { title: t, content: c }, workspaceId: ws.id }); setT(""); setC(""); }, "Document added"); }}>
+          <label className="f">Title<input placeholder="Opening hours" value={t} onChange={(e) => setT(e.target.value)} required /></label>
+          <label className="f">What should Violet know?<textarea rows={4} placeholder="Mon–Sat 9am to 7pm. Closed on Sundays." value={c} onChange={(e) => setC(e.target.value)} required /></label>
+          <div><button className="btn"><Icon name="plus" />Add document</button></div>
+        </form>
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={90} n={2} />}
+        {data?.map((d) => (
+          <article className="card" key={d.id}>
+            <div className="row"><h3 className="grow">{d.title}</h3><button className="btn quiet danger sm icon" aria-label={`Delete ${d.title}`} onClick={() => run(() => api(`/knowledge/${d.id}`, { method: "DELETE", workspaceId: ws.id }), "Document deleted")}><Icon name="trash" /></button></div>
+            <p className="muted" style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{d.content}</p>
+          </article>))}
+        {data?.length === 0 && <Empty icon="book" title="No documents yet">Add your hours, prices and policies so Violet can answer customers correctly.</Empty>}
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Trust ───────────────────────── */
+type A = { id: string; action_type: string; summary: string; status: string };
+type Au = { id: string; action: string; created_at: string };
+export function Trust({ ws }: P) {
+  const toast = useToast();
+  const ap = useLoad<A[]>("/approvals", ws);
+  const au = useLoad<Au[]>("/audit", ws);
+  async function decide(id: string, d: "approve" | "reject") {
+    try { const r = await api<{ note: string }>(`/approvals/${id}/${d}`, { method: "POST", workspaceId: ws.id }); toast(r.note); await ap.reload(); await au.reload(); }
+    catch (x) { toast(msg(x), true); }
+  }
+  return (
+    <>
+      <PageHead title="Trust Center" sub="See what Violet is asking to do, and what has happened in this workspace." />
+      <div className="stack-lg">
+        <section className="card row" style={{ alignItems: "flex-start" }}>
+          <Icon name="shield" />
+          <p>
+            <b>{ws.name}</b> is isolated on the server. {ws.kind === "personal" ? "Your memory is never shared with business workspaces." : "Personal memories are never included here."} AI provider keys exist only on the server, never in your browser.
+          </p>
+        </section>
+        <section className="stack">
+          <h3>Approvals</h3>
+          {ap.err && <div className="err">{ap.err}</div>}
+          {ap.data?.map((a) => (
+            <div className="item" key={a.id}>
+              <span className={`pill ${a.status === "pending" ? "warn" : a.status === "approved" ? "ok" : "plain"}`}>{a.status}</span>
+              <span className="grow">{a.summary} <span className="muted small">({a.action_type})</span></span>
+              {a.status === "pending" && <><button className="btn sm" onClick={() => decide(a.id, "approve")}>Approve</button><button className="btn ghost sm" onClick={() => decide(a.id, "reject")}>Reject</button></>}
+            </div>))}
+          {ap.data?.length === 0 && <Empty icon="shield" title="No requests waiting">When Violet needs your OK before acting, it will show up here.</Empty>}
+        </section>
+        <section className="card">
+          <h3 style={{ marginBottom: 6 }}>Activity</h3>
+          {au.err && <p className="muted">{au.err}</p>}
+          {au.data?.slice(0, 30).map((a) => (
+            <div className="list-row small" key={a.id}><span className="grow">{a.action.replace(/[._]/g, " ")}</span><time className="muted tnum">{new Date(a.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</time></div>))}
+          {au.data?.length === 0 && <p className="muted">No activity yet.</p>}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Settings ───────────────────────── */
+export function Settings({ ws, onCreated, theme, setTheme }: P & { onCreated: () => void; theme: string; setTheme: (t: "light" | "dark" | "system") => void }) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState("business");
+  const [days, setDays] = useState("");
+  return (
+    <>
+      <PageHead title="Settings" />
+      <div className="stack">
+        <section className="card">
+          <h3 style={{ marginBottom: 12 }}>Appearance</h3>
+          <div className="seg" role="group" aria-label="Theme">
+            {([["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const).map(([k, l]) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{l}</button>)}
+          </div>
+        </section>
+        <form className="card stack" onSubmit={async (e) => { e.preventDefault(); try { await api("/workspaces", { body: { name, kind } }); setName(""); toast("Workspace created"); onCreated(); } catch (x) { toast(msg(x), true); } }}>
+          <h3>New workspace</h3>
+          <div className="form-grid">
+            <label className="f">Name<input value={name} onChange={(e) => setName(e.target.value)} required /></label>
+            <label className="f">Type<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="business">Business</option><option value="personal">Personal</option></select></label>
+          </div>
+          <div><button className="btn">Create workspace</button></div>
+        </form>
+        <form className="card stack" onSubmit={async (e: FormEvent) => { e.preventDefault(); try { await api("/workspaces/current/settings", { method: "PATCH", body: { retention_days: days ? Number(days) : null }, workspaceId: ws.id }); toast("Retention saved. It applies the next time the cleanup job runs."); } catch (x) { toast(msg(x), true); } }}>
+          <h3>Message retention</h3>
+          <label className="f">Delete messages after (days)<span className="hint">Leave blank to keep everything. Applies to {ws.name}.</span><input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} placeholder="Keep forever" style={{ maxWidth: 220 }} /></label>
+          <div><button className="btn">Save</button></div>
+        </form>
+      </div>
+    </>
+  );
+}

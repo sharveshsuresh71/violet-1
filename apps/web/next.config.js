@@ -1,0 +1,38 @@
+// Same-origin proxy so the httpOnly session cookie works without CORS. API URL is server-side config only.
+const API = process.env.API_URL || "http://localhost:8000";
+const dev = process.env.NODE_ENV !== "production";
+
+// Security headers for every page. Next injects small inline bootstrap scripts, so script-src needs 'unsafe-inline'
+// (a per-request nonce via middleware is the next hardening step). Everything else is locked to this origin.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",            // data: is used for the cached husky avatar stills
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self' blob:",                // voice playback
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(dev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
+const headers = [
+  { key: "Content-Security-Policy", value: csp },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), geolocation=(), payment=(), microphone=(self)" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
+];
+
+module.exports = {
+  output: "standalone",
+  poweredByHeader: false,
+  async headers() { return [{ source: "/:path*", headers }]; },
+  async rewrites() { return [{ source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` }]; },
+};

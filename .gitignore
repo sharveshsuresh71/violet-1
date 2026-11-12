@@ -1,0 +1,42 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Hosting / editor / OS
+.vercel/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Archives and logs
+*.zip
+*.log
+
+# Private keys / local databases / credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+.secrets/

@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: violet, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}", POSTGRES_DB: violet }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U violet"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+  api:
+    build: ./services/api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://violet:${POSTGRES_PASSWORD}@db:5432/violet
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_healthy } }
+    ports: ["8000:8000"]
+  worker:
+    build: ./services/api
+    working_dir: /app
+    command: ["python", "-c", "import time,sys; from app.db import SessionLocal; from app.jobs import purge_expired_messages\nwhile True:\n    db=SessionLocal(); print('purged', purge_expired_messages(db), flush=True); db.close(); time.sleep(3600)"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://violet:${POSTGRES_PASSWORD}@db:5432/violet
+    depends_on: [api]
+  web:
+    build: { context: ./apps/web, args: { API_URL: "http://api:8000" } }
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes: { pgdata: {} }

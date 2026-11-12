@@ -1,0 +1,210 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError, type Me, type Workspace } from "../lib/api";
+import { Icon, type IconName } from "./icons";
+import { HuskyAvatar, HuskyPet, Skeleton, ToastProvider, useHuskyMode } from "./ui";
+import { Assistant, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
+
+type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
+const MAIN: NavItem[] = [
+  { id: "overview", label: "Home", icon: "home" },
+  { id: "assistant", label: "Assistant", icon: "chat" },
+  { id: "tasks", label: "Tasks", icon: "check" },
+  { id: "memory", label: "Memory", icon: "brain", personal: true },
+  { id: "knowledge", label: "Business knowledge", icon: "book", biz: true },
+  { id: "voice", label: "Voice", icon: "mic" },
+  { id: "trust", label: "Trust Center", icon: "shield" },
+  { id: "settings", label: "Settings", icon: "gear" },
+];
+const SOON: { label: string; icon: IconName }[] = [
+  { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, { label: "Contacts", icon: "users" },
+  { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" }, { label: "Analytics", icon: "chart" },
+];
+
+type Theme = "light" | "dark" | "system";
+function useTheme() {
+  const [theme, setThemeState] = useState<Theme>("system");
+  useEffect(() => { try { setThemeState((localStorage.getItem("violet-theme") as Theme) || "system"); } catch { /* storage blocked */ } }, []);
+  const apply = useCallback((t: Theme) => {
+    const dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, []);
+  const setTheme = useCallback((t: Theme) => { setThemeState(t); try { localStorage.setItem("violet-theme", t); } catch { /* ignore */ } apply(t); }, [apply]);
+  useEffect(() => {
+    if (theme !== "system") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)"); const on = () => apply("system");
+    mq.addEventListener("change", on); return () => mq.removeEventListener("change", on);
+  }, [theme, apply]);
+  return { theme, setTheme };
+}
+
+/* ───────── Sign in ───────── */
+function AuthForm({ onDone }: { onDone: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr(""); setBusy(true);
+    try { await api(`/auth/${mode}`, { body: mode === "login" ? { email, password } : { email, password, display_name: name } }); onDone(); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); } finally { setBusy(false); }
+  }
+  const reg = mode === "register";
+  return (
+    <div className="auth">
+      <section className="auth-art">
+        <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet</div>
+        <div><h1>Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
+        <div className="auth-pet"><HuskyPet mode="big" mood="happy" size="100%" /></div>
+      </section>
+      <section className="auth-form">
+        <form onSubmit={submit} aria-label={reg ? "Create account" : "Log in"}>
+          <h2>{reg ? "Create your account" : "Welcome back"}</h2>
+          {reg && <label className="f">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>}
+          <label className="f">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
+          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} required /></label>
+          {err && <div className="err" role="alert">{err}</div>}
+          <button className="btn" style={{ height: 46 }} disabled={busy}>{busy ? "One moment…" : reg ? "Create account" : "Log in"}</button>
+          <button type="button" className="btn quiet" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? "I already have an account" : "New here? Create an account"}</button>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/* ───────── Command palette ───────── */
+type Cmd = { id: string; label: string; hint?: string; icon: IconName; run: () => void };
+function Palette({ cmds, onClose }: { cmds: Cmd[]; onClose: () => void }) {
+  const [q, setQ] = useState(""); const [i, setI] = useState(0);
+  const list = useMemo(() => cmds.filter((c) => c.label.toLowerCase().includes(q.toLowerCase())), [cmds, q]);
+  const inp = useRef<HTMLInputElement>(null);
+  useEffect(() => inp.current?.focus(), []);
+  useEffect(() => setI(0), [q]);
+  function key(e: React.KeyboardEvent) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(x + 1, list.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(x - 1, 0)); }
+    else if (e.key === "Enter" && list[i]) { list[i].run(); onClose(); }
+    else if (e.key === "Escape") onClose();
+  }
+  return (
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={key}>
+        <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Go to a page or run an action" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="cmd-list" />
+        <ul id="cmd-list" role="listbox">
+          {list.map((c, n) => (
+            <li key={c.id} role="presentation"><button role="option" aria-selected={n === i} onMouseMove={() => setI(n)} onClick={() => { c.run(); onClose(); }}><Icon name={c.icon} />{c.label}{c.hint && <small>{c.hint}</small>}</button></li>))}
+        </ul>
+        {list.length === 0 && <div className="none">Nothing matches “{q}”.</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ───────── App ───────── */
+export default function Home() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [wsId, setWsId] = useState("");
+  const [view, setView] = useState("overview");
+  const [seed, setSeed] = useState<string | undefined>();
+  const [pal, setPal] = useState(false);
+  const [pending, setPending] = useState(0);
+  const { theme, setTheme } = useTheme();
+  const [mode, setMode] = useHuskyMode();
+
+  const load = useCallback(async () => {
+    try { const m = await api<Me>("/auth/me"); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
+    catch { setMe(null); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPal((p) => !p); } };
+    addEventListener("keydown", on); return () => removeEventListener("keydown", on);
+  }, []);
+
+  useEffect(() => {
+    if (!wsId) return;
+    api<{ counts: Record<string, number> }>("/overview", { workspaceId: wsId }).then((o) => setPending(o.counts.pending_approvals ?? 0)).catch(() => setPending(0));
+  }, [wsId, view]);
+
+  const clearSeed = useCallback(() => setSeed(undefined), []);
+  const go = useCallback((v: string, s?: string) => { setView(v); setSeed(s); window.scrollTo?.({ top: 0 }); }, []);
+
+  const ws: Workspace | undefined = me?.workspaces.find((w) => w.id === wsId);
+  const items = ws ? MAIN.filter((n) => !(n.biz && ws.kind !== "business") && !(n.personal && ws.kind !== "personal")) : MAIN;
+  const logout = useCallback(async () => { await api("/auth/logout", { method: "POST" }); setMe(null); setView("overview"); }, []);
+
+  const cmds: Cmd[] = useMemo(() => [
+    ...items.map((n) => ({ id: n.id, label: n.label, hint: "Go to", icon: n.icon, run: () => go(n.id) })),
+    { id: "new-chat", label: "Start a new chat", icon: "plus" as IconName, run: () => go("assistant") },
+    { id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", icon: (theme === "dark" ? "sun" : "moon") as IconName, run: () => setTheme(theme === "dark" ? "light" : "dark") },
+    ...(me?.workspaces ?? []).filter((w) => w.id !== wsId).map((w) => ({ id: "ws-" + w.id, label: `Switch to ${w.name}`, hint: w.kind, icon: "swap" as IconName, run: () => { setWsId(w.id); go("overview"); } })),
+    { id: "pup", label: "Pup mode", hint: "Husky", icon: "spark" as IconName, run: () => setMode("pup") },
+    { id: "big", label: "Big dog mode", hint: "Husky", icon: "spark" as IconName, run: () => setMode("big") },
+    { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
+  ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
+
+  if (me === undefined) return <div style={{ padding: 40, maxWidth: 520, margin: "10vh auto" }}><Skeleton h={120} n={2} /></div>;
+  if (me === null) return <AuthForm onDone={load} />;
+  if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
+
+  const current = items.find((n) => n.id === view) ?? items[0];
+  const common = { ws };
+  const tab = (n: NavItem) => (
+    <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}><Icon name={n.icon} />{n.label.split(" ")[0]}</button>
+  );
+
+  return (
+    <ToastProvider>
+      <div className="shell">
+        <nav className="rail" aria-label="Main">
+          <div className="brand"><HuskyAvatar mode={mode} size={30} />Violet</div>
+          <div className="ws-switch">
+            <select aria-label="Workspace" value={wsId} onChange={(e) => { setWsId(e.target.value); setView("overview"); }}>
+              {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.kind}</option>)}
+            </select>
+          </div>
+          <div className="nav">
+            {items.map((n) => (
+              <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
+                <Icon name={n.icon} />{n.label}{n.id === "trust" && pending > 0 && <span className="badge" aria-label={`${pending} pending`}>{pending}</span>}
+              </button>))}
+            <div className="group">Coming soon</div>
+            {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
+          </div>
+          <div className="rail-foot">
+            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} />{theme === "dark" ? "Light theme" : "Dark theme"}</button>
+            <div className="me">
+              <span className="avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
+              <div className="grow"><div style={{ fontWeight: 600 }}>{me.display_name}</div><div className="muted small" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{ws.role}</div></div>
+              <button className="btn quiet icon sm" aria-label="Log out" onClick={() => void logout()}><Icon name="out" /></button>
+            </div>
+          </div>
+        </nav>
+
+        <div className="stage">
+          <div className="topbar">
+            <span className="crumb">{current.label}</span>
+            <span className="grow" />
+            <button className="kbtn" onClick={() => setPal(true)} aria-label="Open command palette"><Icon name="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
+          </div>
+          <main className="page" id="main">
+            {view === "overview" && <Overview key={ws.id} {...common} name={me.display_name} go={go} />}
+            {view === "assistant" && <Assistant key={ws.id} {...common} seed={seed} clearSeed={clearSeed} />}
+            {view === "voice" && <Voice key={ws.id} {...common} />}
+            {view === "memory" && ws.kind === "personal" && <Memory key={ws.id} {...common} />}
+            {view === "tasks" && <Tasks key={ws.id} {...common} />}
+            {view === "knowledge" && ws.kind === "business" && <Knowledge key={ws.id} {...common} />}
+            {view === "trust" && <Trust key={ws.id} {...common} />}
+            {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}
+          </main>
+        </div>
+
+        <nav className="tabbar" aria-label="Quick navigation">
+          {items.filter((n) => ["overview", "assistant", "tasks", "memory", "knowledge"].includes(n.id)).map(tab)}
+          <button onClick={() => setPal(true)}><Icon name="search" />More</button>
+        </nav>
+      </div>
+      {pal && <Palette cmds={cmds} onClose={() => setPal(false)} />}
+    </ToastProvider>
+  );
+}

@@ -1,0 +1,1 @@
+{ "expo": { "name": "VIOLET", "slug": "violet", "version": "0.1.0", "orientation": "portrait", "userInterfaceStyle": "dark", "ios": { "bundleIdentifier": "com.example.violet" }, "android": { "package": "com.example.violet" } } }
