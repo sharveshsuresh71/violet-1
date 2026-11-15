@@ -1,5 +1,6 @@
 // Same-origin proxy so the httpOnly session cookie works without CORS. API URL is server-side config only.
-const API = process.env.API_URL || "http://localhost:8000";
+// Strip trailing slashes: API_URL="https://x.onrender.com/" would otherwise rewrite to "//api/v1/..." and 404.
+const API = (process.env.API_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
 const dev = process.env.NODE_ENV !== "production";
 
 // Security headers for every page. Next injects small inline bootstrap scripts, so script-src needs 'unsafe-inline'

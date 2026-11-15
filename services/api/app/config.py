@@ -22,6 +22,18 @@ class Settings(BaseSettings):
     groq_model: str = "llama-3.3-70b-versatile"
     groq_base_url: str = "https://api.groq.com/openai/v1"
 
+    # Google Gemini via its OpenAI-compatible Chat Completions endpoint (key from Google AI Studio).
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_reasoning_effort: str = "low"  # none | minimal | low | medium | high ("" = model default)
+
+    # How the reasoning providers are combined. With both keys set and LLM_MODE=blend (the default),
+    # Groq and Gemini work together; with LLM_MODE=groq|gemini only that provider is ever used.
+    llm_mode: str = "blend"  # blend | groq | gemini
+    llm_strategy: str = "failover"  # failover | race | synthesize
+    llm_primary: str = "groq"  # which provider goes first / is preferred: groq | gemini
+
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1-mini"
     openai_base_url: str = "https://api.openai.com/v1"
@@ -58,6 +70,39 @@ class Settings(BaseSettings):
     def _positive_limits(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("security and resource limits must be positive")
+        return value
+
+    @field_validator("llm_mode", "llm_strategy", "llm_primary", "gemini_reasoning_effort")
+    @classmethod
+    def _lower(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("llm_mode")
+    @classmethod
+    def _llm_mode(cls, value: str) -> str:
+        if value not in {"blend", "groq", "gemini"}:
+            raise ValueError("LLM_MODE must be blend, groq, or gemini")
+        return value
+
+    @field_validator("llm_strategy")
+    @classmethod
+    def _llm_strategy(cls, value: str) -> str:
+        if value not in {"failover", "race", "synthesize"}:
+            raise ValueError("LLM_STRATEGY must be failover, race, or synthesize")
+        return value
+
+    @field_validator("llm_primary")
+    @classmethod
+    def _llm_primary(cls, value: str) -> str:
+        if value not in {"groq", "gemini"}:
+            raise ValueError("LLM_PRIMARY must be groq or gemini")
+        return value
+
+    @field_validator("gemini_reasoning_effort")
+    @classmethod
+    def _effort(cls, value: str) -> str:
+        if value not in {"", "none", "minimal", "low", "medium", "high"}:
+            raise ValueError("GEMINI_REASONING_EFFORT must be none, minimal, low, medium, high, or empty")
         return value
 
     @field_validator("provider_timeout_seconds")

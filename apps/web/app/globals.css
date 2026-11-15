@@ -323,7 +323,14 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .husky-fallback, .husky-avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; font-size: 1.1em; background: var(--violet-soft); }
 .hero { grid-template-columns: minmax(180px, 250px) 1fr auto; }
 .pet-stage { display: grid; gap: 10px; justify-items: center; width: 100%; min-width: 280px; }
-.pet-stage .husky-canvas { width: 100%; aspect-ratio: 1; filter: drop-shadow(0 18px 24px rgba(35, 24, 60, .16)); }
+.pet-stage .husky-canvas {
+  width: 100%; aspect-ratio: 1; border-radius: 28px;
+  /* soft studio backdrop: muted slate-teal falloff, lit from above-left */
+  background:
+    radial-gradient(70% 55% at 38% 30%, rgb(255 255 255 / .16), transparent 70%),
+    radial-gradient(85% 70% at 50% 42%, #8a9da4 0%, #6a7d84 48%, #52666d 100%);
+  box-shadow: inset 0 0 90px rgb(14 28 34 / .38), inset 0 1px 0 rgb(255 255 255 / .14), 0 28px 50px -28px rgb(24 44 52 / .55);
+}
 .mode-switch { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--violet-soft); border: 1px solid var(--line); }
 .mode-switch button { border: 0; background: transparent; padding: 6px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .mode-switch button[aria-checked="true"] { background: var(--violet); color: var(--on-violet); }

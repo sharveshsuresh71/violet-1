@@ -49,6 +49,9 @@ Set these backend environment variables:
 | `COOKIE_SECURE` | `true` |
 | `CORS_ORIGINS` | Add the exact Vercel origin after the frontend is created, e.g. `https://your-project.vercel.app` |
 | `GROQ_API_KEY` | Optional; leave unset for demo mode |
+| `GEMINI_API_KEY` | Optional; Google AI Studio key. With both Groq and Gemini keys set, they are blended (see `LLM_STRATEGY`) |
+| `GEMINI_MODEL` | Optional; default `gemini-3.8-flash` (check Google's current model list) |
+| `LLM_MODE` / `LLM_STRATEGY` / `LLM_PRIMARY` | Optional; `blend`\|`groq`\|`gemini` / `failover`\|`race`\|`synthesize` / `groq`\|`gemini` |
 | `FISH_API_KEY` | Optional; required for Fish Audio TTS |
 
 Generate a secret locally with Python:

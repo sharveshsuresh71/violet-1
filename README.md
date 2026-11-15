@@ -21,6 +21,7 @@ Migrations: `cd services/api && alembic upgrade head` (Docker does this on API s
 | Variable | Enables | Without it |
 |---|---|---|
 | `GROQ_API_KEY`, `GROQ_MODEL` | Real replies via Groq Chat Completions API | Replies are labelled **DEMO MODE** |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_MODE`, `LLM_STRATEGY`, `LLM_PRIMARY` | Real replies via Google Gemini (OpenAI-compatible endpoint), alone or blended with Groq | Replies are labelled **DEMO MODE** if neither key is set |
 | `FISH_API_KEY`, `FISH_MODEL`, `FISH_REFERENCE_ID` | Fish Audio TTS (`/voice/synthesize`) | HTTP 503 "not configured" |
 | `STT_PROVIDER=openai` (+ `OPENAI_API_KEY`) | `/voice/transcribe` | HTTP 503 |
 Users set a per-workspace voice reference/speed/format in the Voice screen.
@@ -44,7 +45,7 @@ Groq key, Fish Audio key + voice reference ID, optional OpenAI STT key, telephon
 - Approvals record decisions only; **no executor performs the action**, and the API says so.
 - Logout increments a per-user token version and revokes all existing browser/mobile sessions for that user. There is no per-device session revocation, refresh-token flow, email verification, password reset, MFA, or workspace invites (staff membership currently needs DB insertion; see tests).
 - Memory is explicit/user-created only; no automatic extraction. Tamil/Hindi/code-switching is prompt-level only; accent/ASR quality is **untested**.
-- No PII redaction of provider payloads; chat content and workspace memory/knowledge are sent to the configured provider (Groq) when it is enabled. No silent fallback to other providers or to demo mode.
+- No PII redaction of provider payloads; chat content and workspace memory/knowledge are sent to the configured provider (Groq) when it is enabled. Groq and Gemini are only combined when both keys are set and `LLM_MODE=blend` (default); `failover` retries the other provider after an error, while `race` and `synthesize` send each conversation to **both** providers. Set `LLM_MODE=groq` or `gemini` to guarantee a single provider. There is never a silent fallback to demo mode.
 - Retention purge deletes messages only; export covers memory only; no full account deletion endpoint.
 
 ## Security
