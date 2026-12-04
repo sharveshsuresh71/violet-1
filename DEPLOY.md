@@ -127,7 +127,7 @@ A 502 from `/api/v1/*` means the web app's proxy could not reach the API. Check 
 ## Login says "Violet's server can't be reached (no answer)"
 
 "No answer" means the browser could not get any response through `/api/health`. The web app is fine. Its proxy cannot reach the API:
-1. `API_URL` on the web host is missing or wrong. Set it to the API origin only, e.g. `https://your-api.onrender.com`.
+1. `API_URL` on the web host is missing or wrong. Set it to the API origin only, e.g. `https://your-api.onrender.com`. `API_URL` is read when the web app is **built**, so after changing it you must redeploy the web host (Vercel: Deployments → Redeploy, or push a commit). Changing the variable alone does nothing.
 2. The API host is asleep (free tiers). Open `https://YOUR-API/health` once and wait about a minute. The login page keeps retrying for about two minutes.
 3. The API is not running. Check its deploy logs; in production it refuses to start unless SECRET_KEY, COOKIE_SECURE=true, CORS_ORIGINS and a PostgreSQL DATABASE_URL are all set.
 
