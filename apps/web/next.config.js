@@ -2,6 +2,9 @@
 // Strip trailing slashes: API_URL="https://x.onrender.com/" would otherwise rewrite to "//api/v1/..." and 404.
 const API = (process.env.API_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
 const dev = process.env.NODE_ENV !== "production";
+if (process.env.NODE_ENV === "production" && !process.env.API_URL) {
+  console.warn("[violet] API_URL is not set. /api/v1 will proxy to localhost and every request will fail with 502. Set API_URL to the API origin.");
+}
 
 // Security headers for every page. Next injects small inline bootstrap scripts, so script-src needs 'unsafe-inline'
 // (a per-request nonce via middleware is the next hardening step). Everything else is locked to this origin.

@@ -43,11 +43,13 @@ function useTheme() {
 function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; initial?: "login" | "register"; onBack?: () => void }) {
   const [mode, setMode] = useState<"login" | "register">(initial);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [slow, setSlow] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setBusy(true);
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
     try { await api(`/auth/${mode}`, { body: mode === "login" ? { email, password } : { email, password, display_name: name } }); onDone(); }
-    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); } finally { setBusy(false); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); }
+    finally { clearTimeout(slowTimer); setSlow(false); setBusy(false); }
   }
   const reg = mode === "register";
   return (
@@ -62,7 +64,8 @@ function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; i
           <h2>{reg ? "Create your account" : "Welcome back"}</h2>
           {reg && <label className="f">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>}
           <label className="f">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} required /></label>
+          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} maxLength={72} required /></label>
+          {busy && slow && <div className="hint" role="status">Still connecting. Free hosting can take up to a minute to wake Violet's server. Hang tight.</div>}
           {err && <div className="err" role="alert">{err}</div>}
           <button className="btn" style={{ height: 46 }} disabled={busy}>{busy ? "One moment…" : reg ? "Create account" : "Log in"}</button>
           <button type="button" className="btn quiet" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? "I already have an account" : "New here? Create an account"}</button>
@@ -203,7 +206,7 @@ export default function Home() {
             <span className="grow" />
             <button className="kbtn" onClick={() => setPal(true)} aria-label="Open command palette"><Icon name="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
           </div>
-          <main className="page" id="main">
+          <main className="page" id="main" key={view}>
             {view === "overview" && <Overview key={ws.id} {...common} name={me.display_name} go={go} />}
             {view === "assistant" && <Assistant key={ws.id} {...common} seed={seed} clearSeed={clearSeed} />}
             {view === "voice" && <Voice key={ws.id} {...common} />}
@@ -220,6 +223,7 @@ export default function Home() {
           <button onClick={() => setPal(true)}><Icon name="search" />More</button>
         </nav>
       </div>
+      <div className="companion"><HuskyPet mode={mode} mood="idle" size={88} label="Violet, your husky companion" /></div>
       {pal && <Palette cmds={cmds} onClose={() => setPal(false)} />}
     </ToastProvider>
   );
