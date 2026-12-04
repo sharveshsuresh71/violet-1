@@ -4,6 +4,7 @@ import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
+import { bark, loadSound, setSound, soundOn } from "./husky/sound";
 import { Assistant, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
@@ -40,31 +41,84 @@ function useTheme() {
 }
 
 /* ───────── Sign in ───────── */
+type Mood = "idle" | "happy" | "thinking" | "sad" | "talk";
+
+function useServerStatus() {
+  const [st, setSt] = useState<"checking" | "online" | "offline">("checking");
+  const [why, setWhy] = useState("");
+  useEffect(() => {
+    let on = true; const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 6000);
+    fetch("/api/health", { signal: ac.signal, cache: "no-store" })
+      .then((r) => { if (!on) return; if (r.ok) setSt("online"); else { setSt("offline"); setWhy(`error ${r.status}`); } })
+      .catch(() => { if (on) { setSt("offline"); setWhy("no answer"); } })
+      .finally(() => clearTimeout(t));
+    return () => { on = false; ac.abort(); clearTimeout(t); };
+  }, []);
+  return { st, why };
+}
+
+function Confetti() {
+  const colors = ["#9670ff", "#ffc98a", "#ffffff", "#5a2fe0", "#f4f0ff"];
+  return (
+    <div className="confetti" aria-hidden="true">
+      {Array.from({ length: 46 }, (_, i) => (
+        <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.06}s`, background: colors[i % colors.length] }} />
+      ))}
+    </div>
+  );
+}
+
 function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; initial?: "login" | "register"; onBack?: () => void }) {
   const [mode, setMode] = useState<"login" | "register">(initial);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [slow, setSlow] = useState(false);
+  const [huskyMood, setHuskyMood] = useState<Mood>("idle");
+  const [shake, setShake] = useState(false); const [celebrate, setCelebrate] = useState(false);
+  const typingT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { st, why } = useServerStatus();
+
+  // Violet reacts while you type: she perks up and "talks" briefly.
+  function typed() {
+    setHuskyMood((m) => (m === "sad" ? m : "talk"));
+    if (typingT.current) clearTimeout(typingT.current);
+    typingT.current = setTimeout(() => setHuskyMood((m) => (m === "talk" ? "idle" : m)), 1100);
+  }
+
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setBusy(true);
+    e.preventDefault(); setErr(""); setBusy(true); setHuskyMood("thinking");
     const slowTimer = setTimeout(() => setSlow(true), 4000);
-    try { await api(`/auth/${mode}`, { body: mode === "login" ? { email, password } : { email, password, display_name: name } }); onDone(); }
-    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); }
-    finally { clearTimeout(slowTimer); setSlow(false); setBusy(false); }
+    try {
+      await api(`/auth/${mode}`, { body: mode === "login" ? { email, password } : { email, password, display_name: name } });
+      setHuskyMood("happy"); setCelebrate(true); bark("woof");
+      setTimeout(onDone, 1000);
+    } catch (x) {
+      setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again.");
+      setHuskyMood("sad"); setShake(true); bark("whimper");
+      setTimeout(() => setShake(false), 550);
+      setTimeout(() => setHuskyMood((m) => (m === "sad" ? "idle" : m)), 3500);
+    } finally { clearTimeout(slowTimer); setSlow(false); setBusy(false); }
   }
   const reg = mode === "register";
   return (
     <div className="auth">
+      {celebrate && <Confetti />}
       <section className="auth-art">
         <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet{onBack && <button type="button" className="back" onClick={onBack}>← Back to home</button>}</div>
-        <div><h1>Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
-        <div className="auth-pet"><HuskyPet mode="big" mood="happy" size="100%" /></div>
+        <div><h1 className="grad">Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
+        <div className="auth-pet"><HuskyPet mode="big" mood={huskyMood} size="100%" /></div>
+        <p className="pet-tip">Tap Violet to hear her bark. Double-tap for a spin.</p>
       </section>
       <section className="auth-form">
-        <form onSubmit={submit} aria-label={reg ? "Create account" : "Log in"}>
+        <form onSubmit={submit} aria-label={reg ? "Create account" : "Log in"} className={`glass ${shake ? "shake" : ""}`}>
           <h2>{reg ? "Create your account" : "Welcome back"}</h2>
-          {reg && <label className="f">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>}
-          <label className="f">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} maxLength={72} required /></label>
+          <div className={`svc ${st}`} role="status">
+            {st === "checking" && "Checking Violet's server…"}
+            {st === "online" && "● Violet's server is online"}
+            {st === "offline" && `● Violet's server can't be reached (${why}). Check API_URL and that the API is running. See DEPLOY.md.`}
+          </div>
+          {reg && <label className="f">Your name<input value={name} onChange={(e) => { setName(e.target.value); typed(); }} autoComplete="name" required /></label>}
+          <label className="f">Email<input type="email" value={email} onChange={(e) => { setEmail(e.target.value); typed(); }} autoComplete="email" required /></label>
+          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} maxLength={72} value={password} onChange={(e) => { setPassword(e.target.value); typed(); }} autoComplete={reg ? "new-password" : "current-password"} required /></label>
           {busy && slow && <div className="hint" role="status">Still connecting. Free hosting can take up to a minute to wake Violet's server. Hang tight.</div>}
           {err && <div className="err" role="alert">{err}</div>}
           <button className="btn" style={{ height: 46 }} disabled={busy}>{busy ? "One moment…" : reg ? "Create account" : "Log in"}</button>
@@ -125,6 +179,8 @@ export default function Home() {
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
+  const [snd, setSnd] = useState(true);
+  useEffect(() => { loadSound(); setSnd(soundOn()); }, []);
 
   const load = useCallback(async () => {
     // Never sit on the loading screen: if the API is asleep or unreachable, show the landing page after 4 s.
@@ -223,7 +279,7 @@ export default function Home() {
           <button onClick={() => setPal(true)}><Icon name="search" />More</button>
         </nav>
       </div>
-      <div className="companion"><HuskyPet mode={mode} mood="idle" size={88} label="Violet, your husky companion" /></div>
+      <div className="companion"><HuskyPet mode={mode} mood="idle" size={88} label="Violet, your husky companion" /><button className="snd" aria-label={snd ? "Mute Violet" : "Unmute Violet"} onClick={() => { setSound(!snd); setSnd(!snd); }}>{snd ? "🔊" : "🔇"}</button></div>
       {pal && <Palette cmds={cmds} onClose={() => setPal(false)} />}
     </ToastProvider>
   );

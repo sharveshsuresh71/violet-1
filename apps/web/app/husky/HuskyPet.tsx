@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { huskySnapshot, mountHusky, type HuskyCtl, type HuskyMode, type HuskyMood } from "./glb";
+import { bark } from "./sound";
 
 export type { HuskyMode, HuskyMood };
 
@@ -57,7 +58,8 @@ export function HuskyPet({ mode, mood = "idle", size = 240, interactive = true, 
   if (fail) return <span className={`husky-fallback ${className ?? ""}`} style={{ width: px, height: px }} role="img" aria-label={label}>🐾</span>;
   return (
     <canvas ref={cv} className={`husky-canvas ${className ?? ""}`} style={{ width: px, height: px }} role="img" aria-label={label}
-      onPointerDown={() => interactive && ctl.current?.poke()} />
+      onPointerDown={() => { if (!interactive) return; ctl.current?.poke(); ctl.current?.bark(); bark("woof"); }}
+      onDoubleClick={() => interactive && ctl.current?.spin()} />
   );
 }
 

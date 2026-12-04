@@ -38,5 +38,8 @@ module.exports = {
   output: "standalone",
   poweredByHeader: false,
   async headers() { return [{ source: "/:path*", headers }]; },
-  async rewrites() { return [{ source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` }]; },
+  async rewrites() { return [
+    { source: "/api/health", destination: `${API}/health` },
+    { source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` },
+  ]; },
 };

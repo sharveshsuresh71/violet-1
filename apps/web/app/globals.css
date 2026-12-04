@@ -387,3 +387,20 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .companion .husky-canvas { display: block; }
 @media (max-width: 820px) { .companion { right: 10px; bottom: 84px; width: 72px; height: 72px; } .companion .husky-canvas { width: 72px !important; height: 72px !important; } }
 @media (prefers-reduced-motion: reduce) { .shell::before, .page > *, .auth-pet { animation: none !important; } }
+
+/* ───── Sign-in, upscaled ───── */
+.auth-art h1.grad { background: linear-gradient(100deg, #fff 0%, #ffd9b0 45%, #c9b5ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.auth-art .pet-tip { font-size: 13px; opacity: .8; margin: 0; }
+.glass { background: rgba(255,255,255,.14) !important; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,.28) !important; box-shadow: 0 30px 60px -20px rgba(20,8,70,.45); }
+.svc { font-size: 13px; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.14); }
+.svc.online { color: #7ef0b0; } .svc.offline { color: #ffb4b4; } .svc.checking { opacity: .7; }
+.shake { animation: shake .5s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes shake { 10%,90% { transform: translateX(-2px); } 20%,80% { transform: translateX(4px); } 30%,50%,70% { transform: translateX(-7px); } 40%,60% { transform: translateX(7px); } }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confetti i { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation: fall 2.2s cubic-bezier(.2,.6,.4,1) forwards; }
+@keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity: .2; } }
+.snd { position: absolute; left: -6px; top: -6px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #140b36; color: #fff; font-size: 14px; cursor: pointer; display: grid; place-items: center; }
+.companion { cursor: pointer; }
+.husky-canvas { cursor: pointer; touch-action: manipulation; }
+.shell::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; background: radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.06), transparent 60%); }
+@media (prefers-reduced-motion: reduce) { .shake, .confetti i { animation: none !important; } }

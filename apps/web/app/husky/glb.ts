@@ -1,12 +1,85 @@
 "use client";
 /* Violet's husky, rendered from the real GLB with three.js.
-   One model download is shared by every pet, avatar and sign-in screen on the page.
-   The GLB has no baked animation clips, so all motion here is procedural: a turntable spin,
-   mood-driven bob and tilt, a pointer look-at, and a tap-to-hop reaction. */
+
+   RIG: the GLB has no skeleton, so Violet is "rigged" with a region-based vertex shader. Each vertex
+   is weighted by where it sits on the body (measured from the model's silhouette):
+     head   = low Z (the nose side) above the neck   -> nods around the neck
+     tail   = high Z, upper body                     -> wags side to side
+     chest  = upper body                             -> breathes
+     legs   = below the belly                        -> small step cycle
+   Nothing is baked: every frame the shader moves the real mesh, so the motion follows the body. */
 
 export type HuskyMode = "pup" | "big";
 export type HuskyMood = "idle" | "happy" | "thinking" | "sad" | "talk";
 export const MODEL_URL = "/models/husky-dog.glb";
+
+/* Shared rig uniforms; every husky on the page reads the same values. */
+export const RIG = {
+  uTime: { value: 0 },
+  uNod: { value: 0 },
+  uWag: { value: 0.25 },
+  uBreath: { value: 1 },
+  uStep: { value: 1.6 },
+};
+
+const RIG_HEAD = `
+uniform float uTime; uniform float uNod; uniform float uWag; uniform float uBreath; uniform float uStep;
+`;
+const RIG_BODY = `
+{
+  vec3 p = position;
+  // Head nod: rotate the head region around the neck pivot in the Z/Y plane.
+  float wHead = (1.0 - smoothstep(-0.52, -0.36, p.z)) * smoothstep(0.0, 0.22, p.y);
+  float aN = uNod * wHead;
+  vec2 hp = vec2(p.z + 0.40, p.y - 0.25);
+  transformed.z = -0.40 + hp.x * cos(aN) - hp.y * sin(aN);
+  transformed.y = 0.25 + hp.x * sin(aN) + hp.y * cos(aN);
+  // Tail wag: lateral sway, stronger the further the tail is from the body.
+  float wTail = smoothstep(0.35, 0.55, p.z) * smoothstep(0.0, 0.2, p.y);
+  transformed.x += sin(uTime * 5.0) * uWag * wTail * (p.z - 0.45) * 0.5;
+  // Chest breathing: slight expansion of the upper body.
+  float wBody = smoothstep(-0.25, 0.05, p.y);
+  float br = sin(uTime * 1.8) * uBreath;
+  transformed.x *= 1.0 + br * 0.015 * wBody;
+  transformed.y += br * 0.008 * wBody;
+  // Leg step: feet swing forward and back, phase offset along the body.
+  float wLeg = 1.0 - smoothstep(-0.55, -0.40, p.y);
+  transformed.z += sin(uTime * uStep + p.x * 6.0) * 0.025 * wLeg;
+}
+`;
+
+let rigged = false;
+function patchRig(m: import("three").Material) {
+  const mat = m as import("three").Material & { onBeforeCompile: (s: { vertexShader: string; uniforms: Record<string, unknown> }) => void; customProgramCacheKey: () => string };
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = RIG.uTime; s.uniforms.uNod = RIG.uNod; s.uniforms.uWag = RIG.uWag;
+    s.uniforms.uBreath = RIG.uBreath; s.uniforms.uStep = RIG.uStep;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\n" + RIG_HEAD)
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n" + RIG_BODY);
+  };
+  mat.customProgramCacheKey = () => "violet-husky-rig";
+  mat.needsUpdate = true;
+}
+
+const MOOD: Record<HuskyMood, { bob: number; speed: number; spin: number; pitch: number; roll: number; scale: number; nod: number; wag: number; step: number; rim: number }> = {
+  idle:     { bob: 0.025, speed: 1.6, spin: 0.40, pitch: 0.00,  roll: 0.05,  scale: 1.00, nod: 0.03, wag: 0.25, step: 1.6, rim: 0xb79cff },
+  happy:    { bob: 0.070, speed: 3.4, spin: 1.10, pitch: 0.00,  roll: 0.10,  scale: 1.03, nod: 0.00, wag: 0.60, step: 4.0, rim: 0xffc98a },
+  thinking: { bob: 0.012, speed: 1.0, spin: 0.15, pitch: 0.05,  roll: 0.22,  scale: 1.00, nod: 0.05, wag: 0.10, step: 0.6, rim: 0x9fc4ff },
+  sad:      { bob: 0.010, speed: 0.9, spin: 0.05, pitch: -0.16, roll: -0.04, scale: 0.96, nod: 0.20, wag: 0.05, step: 0.5, rim: 0x6f7fc8 },
+  talk:     { bob: 0.035, speed: 9.0, spin: 0.30, pitch: 0.04,  roll: 0.00,  scale: 1.02, nod: 0.06, wag: 0.30, step: 2.0, rim: 0xd9c8ff },
+};
+const PUP_SCALE = 0.62;
+
+export type HuskyCtl = {
+  set: (mode: HuskyMode, mood: HuskyMood) => void;
+  look: (x: number, y: number) => void;   // -1..1 each axis
+  poke: () => void;                       // tap: hop and head bob
+  bark: () => void;                       // head pumps in time with a bark
+  spin: () => void;                       // double tap: full turn
+  resize: (w: number, h: number, dpr: number) => void;
+  dispose: () => void;
+};
 
 type THREE_T = typeof import("three");
 type Base = { THREE: THREE_T; model: import("three").Object3D; offset: import("three").Vector3; height: number };
@@ -29,8 +102,10 @@ function loadBase(): Promise<Base> {
       for (const m of mats) {
         const sm = m as import("three").MeshStandardMaterial;
         if (sm && "envMapIntensity" in sm) sm.envMapIntensity = 1.1;
+        if (sm && !rigged) patchRig(sm);
       }
     });
+    rigged = true;
     const box = new THREE.Box3().setFromObject(model);
     const offset = box.getCenter(new THREE.Vector3()).negate();
     const height = box.getSize(new THREE.Vector3()).y || 1;
@@ -40,23 +115,6 @@ function loadBase(): Promise<Base> {
   p.catch(() => { base = null; });   // allow a retry after a failed download
   return p;
 }
-
-const PUP_SCALE = 0.62;
-const MOOD: Record<HuskyMood, { bob: number; speed: number; spin: number; pitch: number; roll: number; scale: number; rim: number }> = {
-  idle:     { bob: 0.025, speed: 1.6, spin: 0.40, pitch: 0.00,  roll: 0.05,  scale: 1.00, rim: 0xb79cff },
-  happy:    { bob: 0.070, speed: 3.4, spin: 1.10, pitch: 0.00,  roll: 0.10,  scale: 1.03, rim: 0xffc98a },
-  thinking: { bob: 0.012, speed: 1.0, spin: 0.15, pitch: 0.05,  roll: 0.22,  scale: 1.00, rim: 0x9fc4ff },
-  sad:      { bob: 0.010, speed: 0.9, spin: 0.05, pitch: -0.16, roll: -0.04, scale: 0.96, rim: 0x6f7fc8 },
-  talk:     { bob: 0.035, speed: 9.0, spin: 0.30, pitch: 0.04,  roll: 0.00,  scale: 1.02, rim: 0xd9c8ff },
-};
-
-export type HuskyCtl = {
-  set: (mode: HuskyMode, mood: HuskyMood) => void;
-  look: (x: number, y: number) => void;   // -1..1 each axis
-  poke: () => void;                       // tap reaction: hop and spin
-  resize: (w: number, h: number, dpr: number) => void;
-  dispose: () => void;
-};
 
 export async function mountHusky(
   canvas: HTMLCanvasElement,
@@ -81,12 +139,12 @@ export async function mountHusky(
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
-  const VH = 2 * Math.tan((28 * Math.PI) / 360) * 10;   // visible world height at z = 0
-  const fit = (0.9 * VH) / height;                     // model fills 90% of the frame height
+  const VH = 2 * Math.tan((28 * Math.PI) / 360) * 10;
+  const fit = (0.9 * VH) / height;
 
   const place = new THREE.Group();
   const spin = new THREE.Group();
-  const body = model.clone(true);                      // shares geometry and textures with the cache
+  const body = model.clone(true);
   body.position.copy(offset);
   spin.add(body);
   place.add(spin);
@@ -97,8 +155,8 @@ export async function mountHusky(
   const rimTarget = new THREE.Color(MOOD[tMood].rim);
   const modeScale = (m: HuskyMode) => (m === "pup" ? PUP_SCALE : 1);
   const m0 = MOOD[tMood];
-  const cur = { bob: m0.bob, speed: m0.speed, spin: m0.spin, pitch: m0.pitch, roll: m0.roll, scale: m0.scale * modeScale(tMode) };
-  let ang = 0, time = 0, lookX = 0, lookY = 0, lx = 0, ly = 0, pokeT = 1;
+  const cur = { bob: m0.bob, speed: m0.speed, spin: m0.spin, pitch: m0.pitch, roll: m0.roll, scale: m0.scale * modeScale(tMode), nod: m0.nod, wag: m0.wag, step: m0.step };
+  let ang = 0, time = 0, lookX = 0, lookY = 0, lx = 0, ly = 0, pokeT = 1, spinT = 1, barkT = 1;
 
   let w = canvas.clientWidth || canvas.width || 240, h = canvas.clientHeight || canvas.height || 240, dpr = 1;
   const applySize = () => {
@@ -118,6 +176,9 @@ export async function mountHusky(
     cur.pitch += (t.pitch - cur.pitch) * k;
     cur.roll += (t.roll - cur.roll) * k;
     cur.scale += (t.scale * modeScale(tMode) - cur.scale) * k;
+    cur.nod += (t.nod - cur.nod) * k;
+    cur.wag += (t.wag - cur.wag) * k;
+    cur.step += (t.step - cur.step) * k;
     rim.color.lerp(rimTarget, k);
 
     ang += cur.spin * dt;
@@ -125,16 +186,22 @@ export async function mountHusky(
     ly += (lookY - ly) * k;
     time += dt;
 
-    let hop = 0, extra = 0;
-    if (pokeT < 1) {
-      pokeT = Math.min(1, pokeT + dt / 0.9);
-      hop = Math.sin(pokeT * Math.PI) * 0.14;
-      extra = (1 - Math.pow(1 - pokeT, 3)) * Math.PI * 2;
-    }
+    let hop = 0, extra = 0, bark = 0;
+    if (pokeT < 1) { pokeT = Math.min(1, pokeT + dt / 0.9); hop = Math.sin(pokeT * Math.PI) * 0.14; }
+    if (spinT < 1) { spinT = Math.min(1, spinT + dt / 1.1); extra = (1 - Math.pow(1 - spinT, 3)) * Math.PI * 2; }
+    if (barkT < 1) { barkT = Math.min(1, barkT + dt / 0.8); bark = Math.sin(barkT * Math.PI * 3) * 0.16 * (1 - barkT); }
+
     place.position.y = (Math.sin(time * cur.speed) * cur.bob + hop) * VH;
     place.scale.setScalar(fit * cur.scale);
     place.rotation.set(cur.pitch, 0, cur.roll);
     spin.rotation.set(ly * 0.12, ang + extra + lx * 0.5, 0);
+
+    // Feed the shader rig. A small idle nod keeps the head alive even when the mood is calm.
+    RIG.uTime.value = performance.now() / 1000;
+    RIG.uNod.value = cur.nod + Math.sin(time * 0.9) * 0.03 + bark;
+    RIG.uWag.value = cur.wag;
+    RIG.uStep.value = cur.step;
+    RIG.uBreath.value = 1;
   };
 
   let raf = 0, last = 0, running = true, visible = true;
@@ -143,7 +210,7 @@ export async function mountHusky(
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     if (!running || !visible || document.hidden) { last = now; return; }
-    if (now - last < 33) return;             // ~30 fps is plenty for a pet
+    if (now - last < 33) return;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
     step(dt);
@@ -159,6 +226,8 @@ export async function mountHusky(
     set(mode, mood) { tMode = mode; tMood = mood; rimTarget.set(MOOD[mood].rim); },
     look(x, y) { lookX = Math.max(-1, Math.min(1, x)); lookY = Math.max(-1, Math.min(1, y)); },
     poke() { pokeT = 0; },
+    bark() { barkT = 0; },
+    spin() { spinT = 0; },
     resize(nw, nh, nd) { w = Math.max(1, nw); h = Math.max(1, nh); dpr = Math.min(2, Math.max(1, nd)); applySize(); },
     dispose() {
       running = false;
