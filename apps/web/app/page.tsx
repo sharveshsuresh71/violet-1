@@ -51,7 +51,7 @@ function useServerStatus() {
     let alive = true; let tries = 0; let timer: ReturnType<typeof setTimeout> | undefined;
     const ping = async () => {
       tries += 1; setAttempt(tries);
-      const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 10000);
+      const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 75000); // a sleeping free API can take about a minute to wake
       try {
         const r = await fetch("/api/health", { signal: ac.signal, cache: "no-store" });
         if (!alive) return;
@@ -59,10 +59,10 @@ function useServerStatus() {
         setSt("offline"); setWhy(`error ${r.status}`);
       } catch {
         if (!alive) return;
-        setSt("offline"); setWhy(tries > 1 ? "still no answer" : "no answer");
+        setSt("offline"); setWhy(tries > 1 ? "still no answer after waiting" : "no answer yet, the API may be waking up");
       } finally { clearTimeout(t); }
-      // A free API host can take a minute to wake up, so keep knocking for about two minutes.
-      if (alive && tries < 24) timer = setTimeout(ping, 5000);
+      // Keep trying a few times; each try already waits up to 75 seconds for a cold start.
+      if (alive && tries < 3) timer = setTimeout(ping, 3000);
     };
     void ping();
     return () => { alive = false; if (timer) clearTimeout(timer); };
