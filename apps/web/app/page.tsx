@@ -124,8 +124,11 @@ export default function Home() {
   const [mode, setMode] = useHuskyMode();
 
   const load = useCallback(async () => {
-    try { const m = await api<Me>("/auth/me"); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
+    // Never sit on the loading screen: if the API is asleep or unreachable, show the landing page after 4 s.
+    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 4000);
+    try { const m = await api<Me>("/auth/me", { signal: stop.signal }); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
     catch { setMe(null); }
+    finally { clearTimeout(timer); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 

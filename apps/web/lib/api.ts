@@ -12,13 +12,13 @@ export function errorMessage(body: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
-export async function api<T>(path: string, opts: { method?: string; body?: unknown; workspaceId?: string; form?: FormData; raw?: boolean } = {}): Promise<T> {
+export async function api<T>(path: string, opts: { method?: string; body?: unknown; workspaceId?: string; form?: FormData; raw?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.workspaceId) headers["X-Workspace-Id"] = opts.workspaceId;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(`/api/v1${path}`, {
     method: opts.method ?? (opts.body !== undefined || opts.form ? "POST" : "GET"),
-    headers, credentials: "same-origin",
+    headers, credentials: "same-origin", signal: opts.signal,
     body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
   if (!res.ok) {
