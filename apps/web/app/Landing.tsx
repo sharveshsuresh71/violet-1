@@ -194,7 +194,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       <canvas id="gl" ref={cv} aria-hidden="true" style={fail ? { display: "none" } : undefined} />
 
       {/* Hero */}
-      <section id="hero" ref={sec(0)} aria-label="Meet Violet">
+      <section id="hero" className="sec" ref={sec(0)} aria-label="Meet Violet">
         <div className="nav2 fx">
           <a className="logo d" href="#hero" onClick={(ev) => { ev.preventDefault(); jump("hero"); }} aria-label="Violet">
             Violet
@@ -245,7 +245,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 2 */}
-      <section id="s2" ref={sec(1)}>
+      <section id="s2" className="sec" ref={sec(1)}>
         <div className="ribbon" aria-hidden="true">
           <svg viewBox="0 0 1440 260" preserveAspectRatio="none">
             <defs><path id="rb" d="M-260 70 C 120 30, 380 210, 760 190 S 1300 40, 1700 70" /></defs>
@@ -261,7 +261,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 3 */}
-      <section id="s3" ref={sec(2)}>
+      <section id="s3" className="sec" ref={sec(2)}>
         <div className="copy c3">
           <h2 className="rv">Every call,<br />answered kindly.</h2>
           <p className="rv">Teach Violet your business once. She answers customers, books follow-ups and hands the tricky ones to a human, with the whole conversation attached.</p>
@@ -273,7 +273,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 4 */}
-      <section id="s4" ref={sec(3)}>
+      <section id="s4" className="sec" ref={sec(3)}>
         <div className="copy c4">
           <h2 className="rv">Built on<br />trust. Not<br />guesswork.</h2>
           <p className="rv">Every sensitive action waits for your approval in the Trust Center. Sessions can be revoked and secrets never reach the browser.</p>
