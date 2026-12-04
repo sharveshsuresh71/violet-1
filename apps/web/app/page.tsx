@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
-import { HuskyAvatar, HuskyPet, Skeleton, ToastProvider, useHuskyMode } from "./ui";
+import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
+import { Landing } from "./Landing";
 import { Assistant, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
@@ -39,8 +40,8 @@ function useTheme() {
 }
 
 /* ───────── Sign in ───────── */
-function AuthForm({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; initial?: "login" | "register"; onBack?: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">(initial);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
@@ -52,7 +53,7 @@ function AuthForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="auth">
       <section className="auth-art">
-        <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet</div>
+        <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet{onBack && <button type="button" className="back" onClick={onBack}>← Back to home</button>}</div>
         <div><h1>Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
         <div className="auth-pet"><HuskyPet mode="big" mood="happy" size="100%" /></div>
       </section>
@@ -67,6 +68,17 @@ function AuthForm({ onDone }: { onDone: () => void }) {
           <button type="button" className="btn quiet" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? "I already have an account" : "New here? Create an account"}</button>
         </form>
       </section>
+    </div>
+  );
+}
+
+/* ───────── Loading screen ───────── */
+function Splash() {
+  return (
+    <div className="splash" role="status" aria-label="Loading Violet">
+      <Orb size={84} state="thinking" />
+      <div className="splash-name">Violet</div>
+      <div className="splash-credit">created by Sharvesh from Sharkwebs</div>
     </div>
   );
 }
@@ -106,6 +118,7 @@ export default function Home() {
   const [view, setView] = useState("overview");
   const [seed, setSeed] = useState<string | undefined>();
   const [pal, setPal] = useState(false);
+  const [auth, setAuth] = useState<"login" | "register" | null>(null);
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
@@ -143,8 +156,8 @@ export default function Home() {
     { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
   ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
 
-  if (me === undefined) return <div style={{ padding: 40, maxWidth: 520, margin: "10vh auto" }}><Skeleton h={120} n={2} /></div>;
-  if (me === null) return <AuthForm onDone={load} />;
+  if (me === undefined) return <Splash />;
+  if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
 
   const current = items.find((n) => n.id === view) ?? items[0];

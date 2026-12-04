@@ -7,11 +7,11 @@ const dev = process.env.NODE_ENV !== "production";
 // (a per-request nonce via middleware is the next hardening step). Everything else is locked to this origin.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,   // wasm: meshopt decoder for the husky GLB,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",            // data: is used for the cached husky avatar stills
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' blob: data:",       // GLB textures are decoded from blob: URLs
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",
