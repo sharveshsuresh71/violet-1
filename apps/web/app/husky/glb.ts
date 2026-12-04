@@ -33,33 +33,12 @@ uniform float uTime; uniform float uNod; uniform float uWag; uniform float uBrea
 `;
 const RIG_BODY = `
 {
-  vec3 p = position;
-  // Head: a soft nod around the neck pivot. Weighted so the nose and jowls move and the body doesn't.
-  float wHead = (1.0 - smoothstep(-0.52, -0.36, p.z)) * smoothstep(0.0, 0.22, p.y);
-  float aN = uNod * wHead;
-  vec2 hp = vec2(p.z + 0.40, p.y - 0.25);
-  transformed.z = -0.40 + hp.x * cos(aN) - hp.y * sin(aN);
-  transformed.y = 0.25 + hp.x * sin(aN) + hp.y * cos(aN);
-  // Tail: a wave that travels from the root to the tip, so it swishes instead of ticking side to side.
-  float wTail = smoothstep(0.35, 0.55, p.z) * smoothstep(0.0, 0.2, p.y);
-  float wave = sin(uTime * 5.0 - (p.z - 0.35) * 5.0);
-  transformed.x += wave * uWag * wTail * (p.z - 0.45) * 0.9;
-  // Chest breathing: slow and small.
-  float wBody = smoothstep(-0.25, 0.05, p.y);
-  float br = sin(uTime * 1.8) * uBreath;
-  transformed.x *= 1.0 + br * 0.03 * wBody;
-  transformed.y += br * 0.02 * wBody;
-  // Legs: a gentle step cycle, phase offset along the body.
-  float wLeg = 1.0 - smoothstep(-0.55, -0.40, p.y);
-  transformed.z += sin(uTime * uStep + p.x * 6.0) * 0.05 * wLeg;
-  // Play bow: rotate about the X axis around the mid-body pivot. Front (low Z) drops, rear (high Z) lifts.
-  // The legs keep most of their planted position (weight 0.35 near the ground, 1.0 at the chest).
-  float a = uBow * 0.42;
-  float wb = 0.35 + 0.65 * smoothstep(-0.55, -0.1, p.y);
-  float ca = cos(a * wb), sa = sin(a * wb);
-  float dy = transformed.y + 0.05, dz = transformed.z;
-  transformed.y = -0.05 + dy * ca + dz * sa;
-  transformed.z = dz * ca - dy * sa;
+  // Only a tiny chest breath. Warping the mesh per-vertex caused shear and shaking, so the body
+  // movement is now rigid and smooth, driven from the scene graph in mountHusky.
+  float wBody = smoothstep(-0.25, 0.05, transformed.y);
+  float br = sin(uTime * 1.6) * uBreath;
+  transformed.x *= 1.0 + br * 0.012 * wBody;
+  transformed.y += br * 0.008 * wBody;
 }
 `;
 
@@ -83,15 +62,12 @@ export function playEnv(t: number): number {
 /* Idle life for scenes that don't run the full husky loop (the landing page).
    Breathing and a slow head turn all the time, plus a play bow about every 11 seconds. */
 export function updateRigIdle(now: number) {
-  const s = now / 1000;
-  const cyc = s % 11;
-  const env = playEnv(cyc);
-  RIG.uTime.value = s;
-  RIG.uNod.value = 0.04 + Math.sin(s * 0.35) * 0.025 + env * 0.25;
-  RIG.uWag.value = 0.3 + env * 0.4;
-  RIG.uStep.value = 1.6;
+  RIG.uTime.value = now / 1000;
+  RIG.uNod.value = 0;
+  RIG.uWag.value = 0;
+  RIG.uStep.value = 0;
   RIG.uBreath.value = 1;
-  RIG.uBow.value = env;
+  RIG.uBow.value = 0;
 }
 
 function patchRig(m: import("three").Material) {
@@ -108,11 +84,11 @@ function patchRig(m: import("three").Material) {
 }
 
 const MOOD: Record<HuskyMood, { bob: number; speed: number; spin: number; pitch: number; roll: number; scale: number; nod: number; wag: number; step: number; rim: number }> = {
-  idle:     { bob: 0.025, speed: 1.6, spin: 0.40, pitch: 0.00,  roll: 0.05,  scale: 1.00, nod: 0.03, wag: 0.25, step: 1.6, rim: 0xb79cff },
-  happy:    { bob: 0.070, speed: 3.4, spin: 1.10, pitch: 0.00,  roll: 0.10,  scale: 1.03, nod: 0.00, wag: 0.60, step: 4.0, rim: 0xffc98a },
+  idle:     { bob: 0.020, speed: 1.2, spin: 0.25, pitch: 0.00,  roll: 0.05,  scale: 1.00, nod: 0.03, wag: 0.25, step: 1.6, rim: 0xb79cff },
+  happy:    { bob: 0.040, speed: 2.2, spin: 0.45, pitch: 0.00,  roll: 0.10,  scale: 1.03, nod: 0.00, wag: 0.60, step: 4.0, rim: 0xffc98a },
   thinking: { bob: 0.012, speed: 1.0, spin: 0.15, pitch: 0.05,  roll: 0.22,  scale: 1.00, nod: 0.05, wag: 0.10, step: 0.6, rim: 0x9fc4ff },
   sad:      { bob: 0.010, speed: 0.9, spin: 0.05, pitch: -0.16, roll: -0.04, scale: 0.96, nod: 0.20, wag: 0.05, step: 0.5, rim: 0x6f7fc8 },
-  talk:     { bob: 0.035, speed: 9.0, spin: 0.30, pitch: 0.04,  roll: 0.00,  scale: 1.02, nod: 0.06, wag: 0.30, step: 2.0, rim: 0xd9c8ff },
+  talk:     { bob: 0.018, speed: 2.6, spin: 0.20, pitch: 0.04,  roll: 0.00,  scale: 1.02, nod: 0.06, wag: 0.30, step: 2.0, rim: 0xd9c8ff },
 };
 const PUP_SCALE = 0.62;
 
@@ -250,18 +226,18 @@ export async function mountHusky(
     ly += (lookY - ly) * k;
     time += dt;
 
+    // Rigid body motion only: a soft bob, a slight sway, a forward dip for the play bow, and a small bark nudge.
     place.position.y = (Math.sin(time * cur.speed) * cur.bob + pokeHop + hop) * VH;
     place.scale.setScalar(fit * cur.scale);
-    place.rotation.set(cur.pitch, 0, cur.roll);
+    place.rotation.set(cur.pitch + env * 0.2 + bark * 0.6, 0, cur.roll + Math.sin(time * 0.5) * 0.015);
     spin.rotation.set(ly * 0.12, ang + extra + lx * 0.5, 0);
 
-    // Feed the shader rig. The head stays still except for a slow, calm drift, a bark dip, and a lowered head in a play bow.
     RIG.uTime.value = performance.now() / 1000;
-    RIG.uNod.value = cur.nod + Math.sin(time * 0.35) * 0.025 + bark + env * 0.25;
-    RIG.uWag.value = cur.wag + env * 0.45;
-    RIG.uStep.value = cur.step;
+    RIG.uNod.value = 0;
+    RIG.uWag.value = 0;
+    RIG.uStep.value = 0;
     RIG.uBreath.value = 1;
-    RIG.uBow.value = env;
+    RIG.uBow.value = 0;
   };
 
   let raf = 0, last = 0, running = true, visible = true;
