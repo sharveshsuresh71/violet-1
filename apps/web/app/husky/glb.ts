@@ -36,19 +36,35 @@ const RIG_BODY = `
   transformed.y = 0.25 + hp.x * sin(aN) + hp.y * cos(aN);
   // Tail wag: lateral sway, stronger the further the tail is from the body.
   float wTail = smoothstep(0.35, 0.55, p.z) * smoothstep(0.0, 0.2, p.y);
-  transformed.x += sin(uTime * 5.0) * uWag * wTail * (p.z - 0.45) * 0.5;
+  transformed.x += sin(uTime * 5.0) * uWag * wTail * (p.z - 0.45) * 0.9;
   // Chest breathing: slight expansion of the upper body.
   float wBody = smoothstep(-0.25, 0.05, p.y);
   float br = sin(uTime * 1.8) * uBreath;
-  transformed.x *= 1.0 + br * 0.015 * wBody;
-  transformed.y += br * 0.008 * wBody;
+  transformed.x *= 1.0 + br * 0.03 * wBody;
+  transformed.y += br * 0.02 * wBody;
   // Leg step: feet swing forward and back, phase offset along the body.
   float wLeg = 1.0 - smoothstep(-0.55, -0.40, p.y);
-  transformed.z += sin(uTime * uStep + p.x * 6.0) * 0.025 * wLeg;
+  transformed.z += sin(uTime * uStep + p.x * 6.0) * 0.05 * wLeg;
 }
 `;
 
 let rigged = false;
+export function rigMaterials(model: import("three").Object3D) {
+  model.traverse((o) => {
+    const mesh = o as import("three").Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) if (m && !(m as { __rig?: boolean }).__rig) { patchRig(m); (m as { __rig?: boolean }).__rig = true; }
+  });
+}
+/* Idle life for scenes that don't run the full husky loop (the landing page). */
+export function updateRigIdle(now: number) {
+  RIG.uTime.value = now / 1000;
+  RIG.uNod.value = 0.04 + Math.sin(now / 1000 * 0.9) * 0.08;
+  RIG.uWag.value = 0.3;
+  RIG.uStep.value = 1.6;
+  RIG.uBreath.value = 1;
+}
 function patchRig(m: import("three").Material) {
   const mat = m as import("three").Material & { onBeforeCompile: (s: { vertexShader: string; uniforms: Record<string, unknown> }) => void; customProgramCacheKey: () => string };
   mat.onBeforeCompile = (s) => {
@@ -198,7 +214,7 @@ export async function mountHusky(
 
     // Feed the shader rig. A small idle nod keeps the head alive even when the mood is calm.
     RIG.uTime.value = performance.now() / 1000;
-    RIG.uNod.value = cur.nod + Math.sin(time * 0.9) * 0.03 + bark;
+    RIG.uNod.value = cur.nod + Math.sin(time * 0.9) * 0.08 + bark;
     RIG.uWag.value = cur.wag;
     RIG.uStep.value = cur.step;
     RIG.uBreath.value = 1;

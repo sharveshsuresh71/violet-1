@@ -2,6 +2,7 @@
 import "./landing.css";
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
+import { rigMaterials, updateRigIdle } from "./husky/glb";
 
 /* Screen-space poses. x, y = husky centre as a fraction of the viewport, h = height as a fraction of viewport height,
    roll in degrees. PITCH tips the head toward (+) or away from (-) the camera. */
@@ -98,6 +99,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       const rim = new THREE.DirectionalLight(0xb79cff, 0.9); rim.position.set(-3, 1.5, -2); scene.add(rim);
       const FOV = 28, camera = new THREE.PerspectiveCamera(FOV, vw / vh, 0.1, 100); camera.position.set(0, 0, 10);
       const place = new THREE.Group(), spin = new THREE.Group(); place.add(spin); scene.add(place);
+      const sway = new THREE.Group(); spin.add(sway);   // natural idle sway lives here; spin stays for drag and arrows
       spin.rotation.y = FRONT_YAW; place.visible = false;
       setSize = () => { renderer.setPixelRatio(dpr); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); };
       setSize();
@@ -108,9 +110,10 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         const gltf = await loader.loadAsync(MODEL_URL);
         if (dead) { renderer.dispose(); return; }
         const model = gltf.scene;
+        rigMaterials(model);
         const box = new THREE.Box3().setFromObject(model);
         const c = box.getCenter(new THREE.Vector3()); modelH = box.getSize(new THREE.Vector3()).y || 1;
-        model.position.sub(c); spin.add(model);
+        model.position.sub(c); sway.add(model);
         const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         model.traverse((o) => {
           const m = (o as import("three").Mesh).material as import("three").MeshStandardMaterial | undefined;
@@ -122,8 +125,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       place.visible = true;
 
       const cur = { x: 0, y: 0, h: 0, roll: 0, pitch: 0, init: false };
-      let start = 0, last = 0, slowT = 0, slowN = 0, speed = reduce ? 0 : (Math.PI * 2) / 6;
-      const TARGET_SPEED = reduce ? 0 : (Math.PI * 2) / 6;
+      let start = 0, last = 0, slowT = 0, slowN = 0, speed = 0;
+      const TARGET_SPEED = 0;   // no constant turntable: Violet sways like a living dog
       const vH = 2 * Math.tan((FOV * Math.PI) / 360) * 10;
       const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -155,6 +158,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         place.rotation.set((cur.pitch * Math.PI) / 180, 0, (cur.roll * Math.PI) / 180);
 
         // Turntable: constant spin, arrow nudges (±90°), handle drag that coasts, or a held view.
+        sway.rotation.y = Math.sin(t * 0.55) * 0.42 + Math.sin(t * 1.3) * 0.06;
+        sway.rotation.x = Math.sin(t * 0.9) * 0.05;
         const c = ctl.current;
         if (c.hold !== null) {
           spin.rotation.y += wrap(c.hold - spin.rotation.y) * (1 - Math.exp(-dt * 5)); speed = 0;
@@ -166,6 +171,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         if (c.drag) { spin.rotation.y += c.drag; speed = c.drag * 60; c.drag = 0; }
 
         if (!reduce && len > 0 && path.current) { off = (off + 70 * dt) % len; path.current.setAttribute("startOffset", String(-off)); }
+        updateRigIdle(now);
         renderer.render(scene, camera);
 
         // Adapt resolution on slow devices (≈ below 40 fps for a second).

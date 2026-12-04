@@ -46,15 +46,28 @@ type Mood = "idle" | "happy" | "thinking" | "sad" | "talk";
 function useServerStatus() {
   const [st, setSt] = useState<"checking" | "online" | "offline">("checking");
   const [why, setWhy] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let on = true; const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 6000);
-    fetch("/api/health", { signal: ac.signal, cache: "no-store" })
-      .then((r) => { if (!on) return; if (r.ok) setSt("online"); else { setSt("offline"); setWhy(`error ${r.status}`); } })
-      .catch(() => { if (on) { setSt("offline"); setWhy("no answer"); } })
-      .finally(() => clearTimeout(t));
-    return () => { on = false; ac.abort(); clearTimeout(t); };
+    let alive = true; let tries = 0; let timer: ReturnType<typeof setTimeout> | undefined;
+    const ping = async () => {
+      tries += 1; setAttempt(tries);
+      const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 10000);
+      try {
+        const r = await fetch("/api/health", { signal: ac.signal, cache: "no-store" });
+        if (!alive) return;
+        if (r.ok) { setSt("online"); return; }
+        setSt("offline"); setWhy(`error ${r.status}`);
+      } catch {
+        if (!alive) return;
+        setSt("offline"); setWhy(tries > 1 ? "still no answer" : "no answer");
+      } finally { clearTimeout(t); }
+      // A free API host can take a minute to wake up, so keep knocking for about two minutes.
+      if (alive && tries < 24) timer = setTimeout(ping, 5000);
+    };
+    void ping();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
   }, []);
-  return { st, why };
+  return { st, why, attempt };
 }
 
 function Confetti() {
@@ -75,7 +88,7 @@ function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; i
   const [huskyMood, setHuskyMood] = useState<Mood>("idle");
   const [shake, setShake] = useState(false); const [celebrate, setCelebrate] = useState(false);
   const typingT = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { st, why } = useServerStatus();
+  const { st, why, attempt } = useServerStatus();
 
   // Violet reacts while you type: she perks up and "talks" briefly.
   function typed() {
@@ -113,6 +126,7 @@ function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; i
           <h2>{reg ? "Create your account" : "Welcome back"}</h2>
           <div className={`svc ${st}`} role="status">
             {st === "checking" && "Checking Violet's server…"}
+            {st === "offline" && attempt < 24 && <span> Retrying (attempt {attempt}). A sleeping free server can take about a minute.</span>}
             {st === "online" && "● Violet's server is online"}
             {st === "offline" && `● Violet's server can't be reached (${why}). Check API_URL and that the API is running. See DEPLOY.md.`}
           </div>
