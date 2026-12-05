@@ -58,8 +58,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let dead = false, raf = 0, started = false, cleanup = () => {};
     const begin = () => { if (started) return; started = true; el.classList.add("go"); };
-    if (reduce) begin();
-    const failsafe = setTimeout(begin, 6000);
+    // Show the hero at once. The 3D husky loads in the background and never holds the page back.
+    begin();
+    const failsafe = setTimeout(begin, 0);
 
     let vw = innerWidth, vh = innerHeight, small = false, tops = [0, 0, 0, 0];
     let setSize: () => void = () => {};

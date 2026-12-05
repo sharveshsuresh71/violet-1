@@ -24,24 +24,6 @@ const csp = [
   ...(dev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
-// The /motion page is a static showcase: it loads its own three.js and four CDN videos. It gets its own
-// policy; every other page keeps the strict one above.
-const motionCsp = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev",
-  "connect-src 'self'",
-  "font-src 'self' data:",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  ...(dev ? [] : ["upgrade-insecure-requests"]),
-].join("; ");
-
 const sharedHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -51,17 +33,11 @@ const sharedHeaders = [
   ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
 ];
 const headers = [{ key: "Content-Security-Policy", value: csp }, ...sharedHeaders];
-const motionHeaders = [{ key: "Content-Security-Policy", value: motionCsp }, ...sharedHeaders];
 
 module.exports = {
   output: "standalone",
   poweredByHeader: false,
-  // Everything except /motion gets the strict policy; /motion gets its own.
-  async headers() { return [
-    { source: "/((?!motion(?:/|$)).*)", headers },
-    { source: "/motion", headers: motionHeaders },
-    { source: "/motion/:path*", headers: motionHeaders },
-  ]; },
+  async headers() { return [{ source: "/:path*", headers }]; },
   async rewrites() { return [
     { source: "/api/health", destination: `${API}/health` },
     { source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` },

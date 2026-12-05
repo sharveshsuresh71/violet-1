@@ -205,8 +205,8 @@ export default function Home() {
   useEffect(() => { loadSound(); setSnd(soundOn()); }, []);
 
   const load = useCallback(async () => {
-    // Never sit on the loading screen: if the API is asleep or unreachable, show the landing page after 4 s.
-    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 4000);
+    // Never sit on the loading screen: if the API is asleep or unreachable, show the landing page after 2 s.
+    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 2000);
     try { const m = await api<Me>("/auth/me", { signal: stop.signal }); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
     catch { setMe(null); }
     finally { clearTimeout(timer); }
@@ -265,7 +265,6 @@ export default function Home() {
               <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
                 <Icon name={n.icon} />{n.label}{n.id === "trust" && pending > 0 && <span className="badge" aria-label={`${pending} pending`}>{pending}</span>}
               </button>))}
-            <a href="/motion/" className="motion-link" style={{ display: "flex", alignItems: "center", gap: 12, height: 38, padding: "0 12px", borderRadius: 10, color: "var(--muted)", fontWeight: 520, textDecoration: "none" }}><Icon name="spark" />AXON motion lab</a>
             <div className="group">Coming soon</div>
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
