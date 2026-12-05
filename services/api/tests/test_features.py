@@ -1,3 +1,4 @@
+import json
 import asyncio
 from datetime import datetime, timedelta, timezone
 import httpx
@@ -76,7 +77,7 @@ def test_groq_adapter_success_and_errors():
     assert result.provider == "groq" and result.output_tokens == 4
     assert seen["url"].endswith("/chat/completions")
     assert seen["auth"] == "Bearer gsk-test"
-    assert '"role": "system"' in seen["body"]
+    assert json.loads(seen["body"])["messages"][0]["role"] == "system"
 
     for status in (401, 429, 500):
         provider = GroqProvider(
@@ -274,7 +275,8 @@ def test_production_config_guards():
                {"app_env": "production", "secret_key": "x" * 40, "database_url": "postgresql+psycopg://u:p@h/d", "cookie_secure": False}):
         with pytest.raises(RuntimeError):
             S(**kw).validate_for_runtime()
-    S(app_env="production", secret_key="x" * 40, database_url="postgresql+psycopg://u:p@h/d", cookie_secure=True).validate_for_runtime()
+    S(app_env="production", secret_key="x" * 40, database_url="postgresql+psycopg://u:p@h/d", cookie_secure=True,
+      cors_origins="https://violet.example", auto_create_tables=False).validate_for_runtime()
 
 
 def test_rate_limit(client, monkeypatch):

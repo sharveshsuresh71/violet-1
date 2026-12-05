@@ -248,6 +248,7 @@ def provider_status(s: Settings) -> list[dict]:
         {"provider": "openai", "kind": "llm", "status": "configured" if (not s.groq_api_key and not s.gemini_api_key and s.openai_api_key) else "not_configured", "model": s.openai_model},
         {"provider": "fish_audio", "kind": "tts", "status": "configured" if s.fish_api_key else "not_configured", "model": s.fish_model},
         {"provider": "openai", "kind": "stt", "status": "configured" if (s.stt_provider == "openai" and s.openai_api_key) else "not_configured", "model": s.stt_model},
+        {"provider": "anthropic", "kind": "llm", "status": "not_implemented"},
         {"provider": "exotel", "kind": "telephony", "status": "not_implemented"},
         {"provider": "twilio", "kind": "telephony", "status": "not_implemented"},
     ]
