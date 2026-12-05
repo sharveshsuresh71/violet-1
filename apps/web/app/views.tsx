@@ -281,7 +281,7 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
                   </div>
                 </div>
               </div>))}
-            {busy && <div className="msg assistant"><HuskyAvatar mode={mode} mood="thinking" size={34} /><div className="bubble"><span className="typing" role="status" aria-label="Violet is thinking"><i /><i /><i /></span></div></div>}
+            {busy && <div className="msg assistant"><HuskyPet mode={mode} mood="thinking" size={34} interactive={false} /><div className="bubble"><span className="typing" role="status" aria-label="Violet is thinking"><i /><i /><i /></span></div></div>}
             <div ref={end} />
           </div>
           <form className="composer" onSubmit={send}>
@@ -937,6 +937,7 @@ type AgentRow = { id: string; name: string; instructions: string };
 
 export function Agents({ ws, go }: P & { go: Go }) {
   const toast = useToast();
+  const [petMode] = useHuskyMode();
   const { data, err, reload } = useLoad<AgentRow[]>("/agents", ws);
   const [name, setName] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -956,6 +957,10 @@ export function Agents({ ws, go }: P & { go: Go }) {
   return (
     <>
       <PageHead title="Agents" sub="Saved personas: a name and standing instructions. Open one to start a chat with those instructions." />
+      <section className="card" style={{ display: "grid", justifyItems: "center", padding: 16 }}>
+        <HuskyPet mode={petMode} mood="idle" size={220} />
+        <p className="muted small" style={{ margin: "6px 0 0" }}>Tap Violet to hear her bark.</p>
+      </section>
       <form className="card tk-add" onSubmit={add} style={{ flexWrap: "wrap", gap: 8 }}>
         <input aria-label="Agent name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Trip planner" maxLength={80} />
         <input aria-label="Instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="How should this agent behave?" maxLength={4000} style={{ flex: 1, minWidth: 240 }} />

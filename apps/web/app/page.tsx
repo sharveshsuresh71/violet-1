@@ -265,7 +265,7 @@ export default function Home() {
     <ToastProvider>
       <div className={studio ? "shell studio-on" : "shell"}>
         <nav className="rail" aria-label="Main">
-          <div className="brand"><HuskyAvatar mode={mode} size={30} />Violet</div>
+          <div className="brand"><HuskyPet mode={mode} size={30} interactive={false} />Violet</div>
           <div className="ws-switch">
             <select aria-label="Workspace" value={wsId} onChange={(e) => { setWsId(e.target.value); setView("overview"); }}>
               {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.kind}</option>)}

@@ -76,7 +76,7 @@ export function GasketStage() {
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       model.position.sub(center);
-      const s = 3.2 / Math.max(size.x, size.y, size.z);
+      const s = 1.5 / (size.length() / 2);   // fit the bounding sphere, so no corner leaves the frame
       pivot.add(model);
 
       // Rigged figure: loop idle, and play the one-shot play clip when tapped.

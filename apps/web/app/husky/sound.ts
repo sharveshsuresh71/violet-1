@@ -114,7 +114,21 @@ function pant(c: AudioContext, t0: number, count: number, gap: number, vol: numb
   }
 }
 
+let dogAudio: HTMLAudioElement | null = null;
 export function bark(kind: "woof" | "yip" | "whimper" | "play" = "woof") {
+  if (!on) return;
+  if (kind === "woof") {
+    try {
+      dogAudio ??= new Audio("/sounds/dog-bark.mp3");
+      dogAudio.currentTime = 0;
+      void dogAudio.play().catch(() => synthBark(kind));
+      return;
+    } catch { /* fall back to the synthesized bark */ }
+  }
+  synthBark(kind);
+}
+
+function synthBark(kind: "woof" | "yip" | "whimper" | "play") {
   if (!on) return;
   const c = audio(); if (!c) return;
   const t = c.currentTime + 0.02;
