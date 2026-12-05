@@ -198,8 +198,8 @@ export default function Home() {
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
-  const [studio, setStudio] = useState(false);
-  useEffect(() => { try { setStudio(localStorage.getItem("violet-ui") === "studio"); } catch { /* storage blocked */ } }, []);
+  const [studio, setStudio] = useState(true);
+  useEffect(() => { try { setStudio(localStorage.getItem("violet-ui") !== "classic"); } catch { /* storage blocked */ } }, []);
   useEffect(() => {
     document.documentElement.dataset.ui = studio ? "studio" : "";
     try { localStorage.setItem("violet-ui", studio ? "studio" : "classic"); } catch { /* storage blocked */ }
@@ -278,7 +278,7 @@ export default function Home() {
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
           <div className="rail-foot">
-            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(!studio)}><Icon name="spark" />{studio ? "Classic UI" : "Studio UI"}</button>
+            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(!studio)}><Icon name="spark" />{studio ? "Classic UI" : "Blendy UI"}</button>
             <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} />{theme === "dark" ? "Light theme" : "Dark theme"}</button>
             <div className="me">
               <span className="avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
@@ -291,6 +291,7 @@ export default function Home() {
         {studio && (
           <>
             <div className="sx-word" aria-hidden="true">{current.label}</div>
+            <div key={`wipe-${view}`} className="sx-wipe" aria-hidden="true" />
             <header className="sx-top">
               <div className="sx-logo">Violet</div>
               <nav className="sx-tabs" aria-label="Sections">
