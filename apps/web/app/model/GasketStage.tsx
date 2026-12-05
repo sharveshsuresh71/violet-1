@@ -49,6 +49,7 @@ export function GasketStage() {
       const fill = new THREE.DirectionalLight(0xcfe0ff, 0.7); fill.position.set(-4, 2, 3); scene.add(fill);
       const rim = new THREE.DirectionalLight(0xffffff, 1.3); rim.position.set(0, 3, -5); scene.add(rim);
 
+      const THREE_FOV_HALF = (30 * Math.PI) / 360;   // half of the 30 degree vertical field of view
       const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
       camera.position.set(0, 0.8, 9);
       camera.lookAt(0, 0, 0);
@@ -96,10 +97,19 @@ export function GasketStage() {
       pivot.scale.setScalar(s);
       floor.position.y = -(size.y * s) / 2 - 0.9;
 
+      // Keep the whole figure in frame: the bounding sphere (radius 1.5 after scaling) must fit both the
+      // vertical and the horizontal field of view, so narrow phone canvases pull the camera back.
+      const SPHERE_R = 1.5 * 1.12;                 // 12% margin for the float, tilt and cursor lean
+      const VFOV = THREE_FOV_HALF;
       const resize = () => {
         const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
         renderer.setSize(w, h, false);
-        camera.aspect = w / h; camera.updateProjectionMatrix();
+        camera.aspect = w / h;
+        const hHalf = Math.atan(Math.tan(VFOV) * camera.aspect);
+        const halfFov = Math.min(VFOV, hHalf);
+        camera.position.set(0, 0.8, SPHERE_R / Math.sin(halfFov));
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
       };
       resize();
       const ro = new ResizeObserver(resize); ro.observe(el);
