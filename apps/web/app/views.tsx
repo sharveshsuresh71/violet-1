@@ -246,43 +246,128 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
 }
 
 /* ───────────────────────── Tasks ───────────────────────── */
+type TaskRow = { id: string; title: string; status: "open" | "done"; due_at: string | null; notes?: string | null };
+type TaskFilter = "open" | "done" | "all";
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 export function Tasks({ ws }: P) {
   const toast = useToast();
-  const [filter, setFilter] = useState<"" | "open" | "done">("open");
-  const { data, err, reload } = useLoad<(TaskT & { notes?: string | null })[]>(`/tasks${filter ? `?status=${filter}` : ""}`, ws);
+  const { data, err, reload } = useLoad<TaskRow[]>("/tasks", ws);
+  const [filter, setFilter] = useState<TaskFilter>("open");
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
-  const run = async (f: () => Promise<unknown>, ok?: string) => { try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); } };
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const run = async (f: () => Promise<unknown>, ok?: string) => {
+    try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); }
+  };
+
+  const all = data ?? [];
+  const today = dayOf(new Date());
+  const open = all.filter((t) => t.status === "open");
+  const done = all.filter((t) => t.status === "done");
+  const dayIdx = (t: TaskRow) => (t.due_at ? dayOf(new Date(t.due_at)) : null);
+  const overdue = open.filter((t) => dayIdx(t) !== null && (dayIdx(t) as number) < today);
+  const dueToday = open.filter((t) => dayIdx(t) === today);
+  const upcoming = open.filter((t) => dayIdx(t) !== null && (dayIdx(t) as number) > today)
+    .sort((a, b) => (dayIdx(a) as number) - (dayIdx(b) as number));
+  const noDate = open.filter((t) => t.due_at === null);
+
+  const groups: { key: string; label: string; items: TaskRow[]; tone?: string }[] = [];
+  if (filter !== "done") {
+    groups.push({ key: "late", label: "Overdue", items: overdue, tone: "late" });
+    groups.push({ key: "today", label: "Today", items: dueToday });
+    groups.push({ key: "later", label: "Upcoming", items: upcoming });
+    groups.push({ key: "nodate", label: "No date", items: noDate });
+  }
+  if (filter !== "open") groups.push({ key: "done", label: "Done", items: done, tone: "done" });
+
+  const addTask = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    void run(async () => {
+      await api("/tasks", { body: { title: title.trim(), due_at: due ? new Date(due).toISOString() : null }, workspaceId: ws.id });
+      setTitle(""); setDue("");
+    }, "Task added");
+  };
+  const toggle = (t: TaskRow) => run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { status: t.status === "done" ? "open" : "done" }, workspaceId: ws.id }));
+  const saveEdit = (t: TaskRow) => {
+    const next = editText.trim();
+    setEditId(null);
+    if (!next || next === t.title) return;
+    void run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { title: next }, workspaceId: ws.id }), "Task updated");
+  };
+
+  const counts = { open: open.length, today: dueToday.length, late: overdue.length, done: done.length };
 
   return (
-    <>
-      <PageHead title="Tasks" sub="Add one here, or tell Violet with “/task …” in the assistant.">
-        <div className="seg" role="group" aria-label="Filter">
-          {([["open", "Open"], ["done", "Done"], ["", "All"]] as const).map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+    <div className="tk">
+      <PageHead title="Tasks" sub="Plan the day. Add a task here, or tell Violet “/task …” in the assistant." >
+        <div className="seg" role="group" aria-label="Show">
+          {([["open", "Open"], ["done", "Done"], ["all", "All"]] as const).map(([k, l]) => (
+            <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+          ))}
         </div>
       </PageHead>
-      <div className="stack">
-        <form className="quick" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; void run(async () => { await api("/tasks", { body: { title: title.trim(), due_at: due ? new Date(due).toISOString() : null }, workspaceId: ws.id }); setTitle(""); setDue(""); }, "Task added"); }}>
-          <input aria-label="Task title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs doing?" />
-          <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          <button className="btn" disabled={!title.trim()}><Icon name="plus" />Add task</button>
-        </form>
-        {err && <div className="err" role="alert">{err}</div>}
-        {!data && !err && <Skeleton h={56} n={3} />}
-        {data?.map((t) => {
-          const late = t.status === "open" && t.due_at && new Date(t.due_at) < new Date(new Date().toDateString());
-          return (
-            <div className={`item ${t.status === "done" ? "done" : ""}`} key={t.id}>
-              <input type="checkbox" className="check" aria-label={`Mark “${t.title}” ${t.status === "done" ? "open" : "done"}`} checked={t.status === "done"}
-                onChange={() => run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { status: t.status === "done" ? "open" : "done" }, workspaceId: ws.id }))} />
-              <span className="grow t">{t.title}</span>
-              {t.due_at && <span className={`due ${late ? "late" : ""}`}>{late ? "Overdue · " : ""}{fmtDate(t.due_at)}</span>}
-              <span className="actions"><button className="btn quiet danger sm icon" aria-label={`Delete “${t.title}”`} onClick={() => run(() => api(`/tasks/${t.id}`, { method: "DELETE", workspaceId: ws.id }), "Task deleted")}><Icon name="trash" /></button></span>
-            </div>);
-        })}
-        {data?.length === 0 && <Empty icon="check" title={filter === "done" ? "Nothing finished yet" : "You're all caught up"}>{filter === "done" ? "Completed tasks will appear here." : "Add a task above to get started."}</Empty>}
+
+      <div className="tk-stats" aria-label="Summary">
+        <div className="tk-stat"><span className="tk-stat-n">{counts.open}</span><span className="tk-stat-l">Open</span></div>
+        <div className="tk-stat"><span className="tk-stat-n">{counts.today}</span><span className="tk-stat-l">Due today</span></div>
+        <div className={`tk-stat ${counts.late ? "warn" : ""}`}><span className="tk-stat-n">{counts.late}</span><span className="tk-stat-l">Overdue</span></div>
+        <div className="tk-stat"><span className="tk-stat-n">{counts.done}</span><span className="tk-stat-l">Done</span></div>
       </div>
-    </>
+
+      <form className="tk-add" onSubmit={addTask}>
+        <input aria-label="Task title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task and press Enter…" />
+        <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        <button className="btn" disabled={!title.trim()}><Icon name="plus" />Add</button>
+      </form>
+
+      {err && <div className="err" role="alert">{err}</div>}
+      {!data && !err && <Skeleton h={56} n={3} />}
+
+      {data && all.length === 0 && (
+        <Empty icon="check" title="Nothing on the list yet">Add your first task above. It will sort itself into today, upcoming and overdue.</Empty>
+      )}
+
+      {data && all.length > 0 && groups.map((g) => g.items.length > 0 && (
+        <section className="tk-group" key={g.key} aria-label={g.label}>
+          <h3 className={`tk-group-h ${g.tone ?? ""}`}>{g.label}<span>{g.items.length}</span></h3>
+          <ul className="tk-list">
+            {g.items.map((t) => {
+              const late = t.status === "open" && dayIdx(t) !== null && (dayIdx(t) as number) < today;
+              const editing = editId === t.id;
+              return (
+                <li key={t.id} className={`tk-row ${t.status === "done" ? "is-done" : ""} ${late ? "is-late" : ""}`}>
+                  <button className="tk-check" aria-label={`${t.status === "done" ? "Reopen" : "Complete"} “${t.title}”`} aria-pressed={t.status === "done"} onClick={() => void toggle(t)}>
+                    {t.status === "done" && <Icon name="check" />}
+                  </button>
+                  <div className="tk-main">
+                    {editing ? (
+                      <input className="tk-edit" aria-label="Edit task" autoFocus value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        onBlur={() => saveEdit(t)}
+                        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditId(null); } }} />
+                    ) : (
+                      <button className="tk-title" onClick={() => { setEditId(t.id); setEditText(t.title); }} title="Click to edit">{t.title}</button>
+                    )}
+                    {t.notes && <div className="tk-notes">{t.notes}</div>}
+                  </div>
+                  {t.due_at && <span className={`tk-due ${late ? "late" : ""}`}>{late ? "Overdue · " : ""}{fmtDate(t.due_at)}</span>}
+                  <button className="tk-del" aria-label={`Delete “${t.title}”`} onClick={() => run(() => api(`/tasks/${t.id}`, { method: "DELETE", workspaceId: ws.id }), "Task deleted")}>
+                    <Icon name="trash" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      {data && all.length > 0 && filter === "done" && done.length === 0 && (
+        <Empty icon="check" title="Nothing finished yet">Completed tasks will appear here.</Empty>
+      )}
+    </div>
   );
 }
 
