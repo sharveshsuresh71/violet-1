@@ -1,5 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+/* Blendy-style section colours: one flat pastel per section. */
+const SX_BG = ["#C2B0DC", "#B4D58A", "#F3DA8A", "#F2AFC0", "#BFD9F2", "#F5C9A8"];
 import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
@@ -197,6 +200,8 @@ export default function Home() {
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
+  const [studio, setStudio] = useState(true);
+  useEffect(() => { try { setStudio(localStorage.getItem("violet-ui") !== "classic"); } catch { /* storage blocked */ } }, []);
   const [snd, setSnd] = useState(true);
   useEffect(() => { loadSound(); setSnd(soundOn()); }, []);
 
@@ -241,6 +246,16 @@ export default function Home() {
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
 
   const current = items.find((n) => n.id === view) ?? items[0];
+  const sxIdx = Math.max(0, items.findIndex((n) => n.id === view));
+  const sxGo = (d: number) => { if (items.length) go(items[(sxIdx + d + items.length) % items.length].id); };
+  useEffect(() => {
+    document.documentElement.dataset.ui = studio ? "studio" : "";
+    try { localStorage.setItem("violet-ui", studio ? "studio" : "classic"); } catch { /* storage blocked */ }
+  }, [studio]);
+  useEffect(() => {
+    if (studio) document.documentElement.style.setProperty("--sx-bg", SX_BG[sxIdx % SX_BG.length]);
+    else document.documentElement.style.removeProperty("--sx-bg");
+  }, [studio, sxIdx]);
   const common = { ws };
   const tab = (n: NavItem) => (
     <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}><Icon name={n.icon} />{n.label.split(" ")[0]}</button>
@@ -248,7 +263,7 @@ export default function Home() {
 
   return (
     <ToastProvider>
-      <div className="shell">
+      <div className={studio ? "shell studio-on" : "shell"}>
         <nav className="rail" aria-label="Main">
           <div className="brand"><HuskyAvatar mode={mode} size={30} />Violet</div>
           <div className="ws-switch">
@@ -265,6 +280,7 @@ export default function Home() {
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
           <div className="rail-foot">
+            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(true)}><Icon name="spark" />Blendy UI</button>
             <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} />{theme === "dark" ? "Light theme" : "Dark theme"}</button>
             <div className="me">
               <span className="avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
@@ -274,12 +290,29 @@ export default function Home() {
           </div>
         </nav>
 
+        {studio && (
+          <header className="sx-top">
+            <div className="sx-logo">Violet</div>
+            <nav className="sx-tabs" aria-label="Sections">
+              {items.map((n) => (
+                <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>{n.label}</button>
+              ))}
+            </nav>
+            <div className="sx-right">
+              <button onClick={() => setStudio(false)}>Classic</button>
+              <button onClick={() => void logout()}>Log out</button>
+            </div>
+          </header>
+        )}
+
         <div className="stage">
           <div className="topbar">
             <span className="crumb">{current.label}</span>
             <span className="grow" />
             <button className="kbtn" onClick={() => setPal(true)} aria-label="Open command palette"><Icon name="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
           </div>
+          {studio && <div className="sx-title" aria-hidden="true">{current.label}</div>}
+          {studio && <div key={`wipe-${view}`} className="sx-wipe" aria-hidden="true" />}
           <main className="page" id="main" key={view}>
             {view === "overview" && <Overview key={ws.id} {...common} name={me.display_name} go={go} />}
             {view === "assistant" && <Assistant key={ws.id} {...common} seed={seed} clearSeed={clearSeed} />}
@@ -292,6 +325,13 @@ export default function Home() {
             {view === "trust" && <Trust key={ws.id} {...common} />}
             {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}
           </main>
+          {studio && (
+            <footer className="sx-foot">
+              <button className="sx-arrow" aria-label="Previous section" onClick={() => sxGo(-1)}>←</button>
+              <span className="sx-next">{items[(sxIdx + 1) % items.length]?.label.toUpperCase()}</span>
+              <button className="sx-arrow" aria-label="Next section" onClick={() => sxGo(1)}>→</button>
+            </footer>
+          )}
         </div>
 
         <nav className="tabbar" aria-label="Quick navigation">

@@ -1,7 +1,7 @@
 # Violet — changelog (current)
 
 ## Web app (apps/web)
-- The classic layout is the default on every page. The experimental Blendy-style layout has been removed because it overlapped page content.
+- Blendy layout is the default on every page: flat pastel background per section, a top bar with the sections, a large section name above each page, and previous/next arrows in a bottom row. Nothing is layered over the content. Switch to the classic layout from the top bar; switch back from the sidebar.
 - Tasks: redesigned planner layout.
 - Voice: two-column layout with status pills and a Try-it card.
 - Tasks: summary strip, quick add, grouped by Overdue / Today / Upcoming / No date / Done, inline edit.

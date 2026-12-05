@@ -498,3 +498,56 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 @media (max-width: 560px) { .vx-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; } .vx-pills { justify-content: center; } .vx-fields { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .vx-orb, .vx-orb i, .vx-orb::before, .vx-wave.live span { animation: none !important; } }
 
+
+
+/* ───────── Blendy layout (every page): one flat pastel per section, clean rows, nothing layered over content ───────── */
+:root[data-ui="studio"] {
+  --bg: var(--sx-bg, #C2B0DC); --surface: #ffffff; --surface-2: #faf8ff; --ink: #1a1530; --muted: #5b5470;
+  --line: rgba(26,21,48,0.14); --line-strong: rgba(26,21,48,0.28);
+  --violet: #4a22c9; --violet-hover: #3b1aa8; --violet-ink: #4a22c9; --violet-soft: #ece6ff; --on-violet: #ffffff;
+  --shadow: 0 1px 2px rgba(0,0,0,0.05), 0 10px 28px -14px rgba(40,20,90,0.25);
+  --shadow-pop: 0 24px 60px -18px rgba(30,10,80,0.35);
+  --r-sm: 12px; --r-md: 16px; --r-lg: 20px;
+  color-scheme: light;
+}
+:root[data-ui="studio"] body { background: var(--sx-bg, #C2B0DC); color: var(--ink); transition: background-color .9s cubic-bezier(.22,.8,.3,1); }
+:root[data-ui="studio"] .studio-on { display: block; min-height: 100dvh; background: var(--sx-bg, #C2B0DC); transition: background-color .9s cubic-bezier(.22,.8,.3,1); }
+:root[data-ui="studio"] .studio-on .rail, :root[data-ui="studio"] .studio-on .topbar { display: none; }
+:root[data-ui="studio"] .studio-on .stage { max-width: 1120px; margin: 0 auto; padding: 96px 32px 40px; min-height: 100dvh; display: flex; flex-direction: column; }
+:root[data-ui="studio"] .studio-on .page { padding: 0; margin: 0; width: 100%; animation: sx-in .8s cubic-bezier(.22,.8,.3,1) both; }
+@keyframes sx-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+/* top bar: logo, sections, actions. Sits above the page, never over the cards */
+:root[data-ui="studio"] .sx-top { position: fixed; top: 0; left: 0; right: 0; height: 68px; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 28px; color: #fff; background: rgba(255,255,255,0.0); }
+:root[data-ui="studio"] .sx-logo { font: 800 22px/1 var(--font-display); letter-spacing: -0.02em; text-shadow: 0 1px 6px rgba(90,70,40,0.18); }
+:root[data-ui="studio"] .sx-tabs { display: flex; gap: 22px; }
+:root[data-ui="studio"] .sx-tabs button, :root[data-ui="studio"] .sx-right button { background: none; border: 0; color: #fff; font: 500 14px var(--font-ui); padding: 6px 0; cursor: pointer; border-bottom: 2px solid transparent; text-shadow: 0 1px 6px rgba(90,70,40,0.18); }
+:root[data-ui="studio"] .sx-tabs button[aria-current="page"] { border-bottom-color: #fff; }
+:root[data-ui="studio"] .sx-right { justify-self: end; display: flex; gap: 18px; }
+
+/* big section name, in the page flow above the content */
+:root[data-ui="studio"] .sx-title { font: 700 clamp(56px, 9vw, 112px)/0.95 var(--font-display); letter-spacing: -0.035em; color: #fff; margin: 0 0 28px; text-shadow: 0 2px 18px rgba(90,70,40,0.12); }
+:root[data-ui="studio"] .studio-on .page-head { margin-bottom: 18px; }
+:root[data-ui="studio"] .studio-on .page-head h2 { display: none; }
+:root[data-ui="studio"] .studio-on .page-head p { color: #fff; text-shadow: 0 1px 6px rgba(90,70,40,0.18); }
+
+/* cards: white on pastel, no overlap */
+:root[data-ui="studio"] .studio-on .card, :root[data-ui="studio"] .studio-on .item, :root[data-ui="studio"] .studio-on .stat, :root[data-ui="studio"] .studio-on .panel, :root[data-ui="studio"] .studio-on .tk-add, :root[data-ui="studio"] .studio-on .tk-row, :root[data-ui="studio"] .studio-on .vx-card, :root[data-ui="studio"] .studio-on .vx-hero { background: var(--surface); }
+
+/* bottom row: arrows and the next section, below the content */
+:root[data-ui="studio"] .sx-foot { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; margin-top: 48px; color: #fff; }
+:root[data-ui="studio"] .sx-arrow { width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.9); background: transparent; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+:root[data-ui="studio"] .sx-arrow:hover { background: rgba(255,255,255,0.18); }
+:root[data-ui="studio"] .sx-next { text-align: center; font: 600 12px var(--font-ui); letter-spacing: 0.2em; }
+
+/* section change: the new colour sweeps in from the right edge, then clears */
+:root[data-ui="studio"] .sx-wipe { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: var(--sx-bg); animation: sx-wipe 1.2s cubic-bezier(.65,0,.35,1) both; }
+@keyframes sx-wipe { 0% { clip-path: inset(0 0 0 100%); opacity: 1; } 75% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+
+@media (max-width: 760px) {
+  :root[data-ui="studio"] .studio-on .stage { padding: 72px 16px 110px; }
+  :root[data-ui="studio"] .sx-tabs { display: none; }
+  :root[data-ui="studio"] .sx-top { grid-template-columns: 1fr auto; }
+  :root[data-ui="studio"] .sx-title { font-size: 48px; margin-bottom: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { :root[data-ui="studio"] .sx-wipe, :root[data-ui="studio"] .studio-on .page { animation: none; } }
