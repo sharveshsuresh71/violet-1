@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import Base, engine
-from .routers import approvals, auth, business, commands, conversations, memory, tasks, trust, voice, workspaces
+from .routers import analytics, approvals, auth, business, commands, conversations, memory, tasks, trust, voice, workspaces
 
 logging.basicConfig(level=logging.INFO, format='{"t":"%(asctime)s","lvl":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}')
 log = logging.getLogger("violet")
@@ -69,7 +69,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Workspace-Id", "Accept"],
 )
 
-for r in (auth.router, workspaces.router, conversations.router, tasks.router, memory.router, voice.router,
+for r in (auth.router, workspaces.router, conversations.router, tasks.router, analytics.router, memory.router, voice.router,
           approvals.router, business.router, trust.router, commands.router):
     app.include_router(r, prefix="/api/v1")
 

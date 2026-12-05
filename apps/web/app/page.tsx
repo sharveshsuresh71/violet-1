@@ -5,7 +5,7 @@ import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
-import { Assistant, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
+import { Analytics, Assistant, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
 const MAIN: NavItem[] = [
@@ -13,6 +13,7 @@ const MAIN: NavItem[] = [
   { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "tasks", label: "Tasks", icon: "check" },
   { id: "contacts", label: "Contacts", icon: "users" },
+  { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "memory", label: "Memory", icon: "brain", personal: true },
   { id: "knowledge", label: "Business knowledge", icon: "book", biz: true },
   { id: "voice", label: "Voice", icon: "mic" },
@@ -21,7 +22,7 @@ const MAIN: NavItem[] = [
 ];
 const SOON: { label: string; icon: IconName }[] = [
   { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, 
-  { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" }, { label: "Analytics", icon: "chart" },
+  { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" },
 ];
 
 type Theme = "light" | "dark" | "system";
@@ -194,6 +195,12 @@ export default function Home() {
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
+  const [studio, setStudio] = useState(false);
+  useEffect(() => { try { setStudio(localStorage.getItem("violet-ui") === "studio"); } catch { /* storage blocked */ } }, []);
+  useEffect(() => {
+    document.documentElement.dataset.ui = studio ? "studio" : "";
+    try { localStorage.setItem("violet-ui", studio ? "studio" : "classic"); } catch { /* storage blocked */ }
+  }, [studio]);
   const [snd, setSnd] = useState(true);
   useEffect(() => { loadSound(); setSnd(soundOn()); }, []);
 
@@ -263,6 +270,7 @@ export default function Home() {
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
           <div className="rail-foot">
+            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(!studio)}><Icon name="spark" />{studio ? "Classic UI" : "Studio UI"}</button>
             <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} />{theme === "dark" ? "Light theme" : "Dark theme"}</button>
             <div className="me">
               <span className="avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
@@ -285,6 +293,7 @@ export default function Home() {
             {view === "memory" && ws.kind === "personal" && <Memory key={ws.id} {...common} />}
             {view === "tasks" && <Tasks key={ws.id} {...common} />}
             {view === "contacts" && <Contacts key={ws.id} {...common} />}
+            {view === "analytics" && <Analytics key={ws.id} {...common} />}
             {view === "knowledge" && ws.kind === "business" && <Knowledge key={ws.id} {...common} />}
             {view === "trust" && <Trust key={ws.id} {...common} />}
             {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}

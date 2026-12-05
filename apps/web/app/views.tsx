@@ -571,3 +571,62 @@ export function Contacts({ ws }: P) {
     </>
   );
 }
+
+/* ───────────────────────── Analytics ───────────────────────── */
+type AnalyticsT = {
+  tasks: { open: number; done: number };
+  contacts: { total: number; by_status: Record<string, number> };
+  usage_30d: { kind: string; units: number; calls: number }[];
+};
+const KIND_LABEL: Record<string, string> = { llm: "Assistant replies", tts: "Voice output", stt: "Voice input" };
+
+export function Analytics({ ws }: P) {
+  const { data, err } = useLoad<AnalyticsT>("/analytics", ws);
+  const totalTasks = (data?.tasks.open ?? 0) + (data?.tasks.done ?? 0);
+  const donePct = totalTasks ? Math.round(((data?.tasks.done ?? 0) / totalTasks) * 100) : 0;
+  const statuses = data ? Object.entries(data.contacts.by_status) : [];
+  const maxStatus = Math.max(1, ...statuses.map(([, n]) => n));
+  const maxUsage = Math.max(1, ...(data?.usage_30d ?? []).map((u) => u.units));
+  return (
+    <>
+      <PageHead title="Analytics" sub="Your tasks, contacts and assistant usage. Usage covers the last 30 days." />
+      <div className="stack">
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={120} n={2} />}
+        {data && (
+          <>
+            <div className="stat-row">
+              <div className="stat"><div className="muted small">Open tasks</div><div className="stat-n">{data.tasks.open}</div></div>
+              <div className="stat"><div className="muted small">Tasks done</div><div className="stat-n">{data.tasks.done}</div><div className="muted small">{donePct}% complete</div></div>
+              <div className="stat"><div className="muted small">Contacts</div><div className="stat-n">{data.contacts.total}</div></div>
+            </div>
+
+            <div className="panel">
+              <h3 className="panel-h">Contacts by lead status</h3>
+              {statuses.length === 0 && <div className="muted small">No contacts yet.</div>}
+              {statuses.map(([k, n]) => (
+                <div className="bar-row" key={k}>
+                  <span className="bar-label">{LEADS.find(([v]) => v === k)?.[1] ?? (k === "none" ? "No status" : k)}</span>
+                  <span className="bar-track"><span className="bar-fill" style={{ width: `${(n / maxStatus) * 100}%` }} /></span>
+                  <span className="bar-n">{n}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="panel">
+              <h3 className="panel-h">Usage, last 30 days</h3>
+              {data.usage_30d.length === 0 && <div className="muted small">No assistant or voice activity yet.</div>}
+              {data.usage_30d.map((u) => (
+                <div className="bar-row" key={u.kind}>
+                  <span className="bar-label">{KIND_LABEL[u.kind] ?? u.kind}</span>
+                  <span className="bar-track"><span className="bar-fill" style={{ width: `${(u.units / maxUsage) * 100}%` }} /></span>
+                  <span className="bar-n">{u.calls} runs</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
