@@ -12,7 +12,7 @@ export function GasketStage() {
     const el = host.current;
     if (!el) return;
     let dead = false, raf = 0, visible = true;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches && localStorage.getItem("violet-motion") !== "on";
     const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
     const onMove = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();

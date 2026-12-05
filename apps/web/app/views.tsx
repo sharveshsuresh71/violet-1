@@ -631,6 +631,7 @@ export function Settings({ ws, onCreated, theme, setTheme }: P & { onCreated: ()
           <div className="seg" role="group" aria-label="Theme">
             {([["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const).map(([k, l]) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{l}</button>)}
           </div>
+          <MotionToggle />
         </section>
         <form className="card stack" onSubmit={async (e) => { e.preventDefault(); try { await api("/workspaces", { body: { name, kind } }); setName(""); toast("Workspace created"); onCreated(); } catch (x) { toast(msg(x), true); } }}>
           <h3>New workspace</h3>
@@ -999,5 +1000,18 @@ export function Calls() {
         <p className="muted small">Until then, Violet can still talk and listen in the Assistant, and you can schedule its replies with Automations.</p>
       </section>
     </>
+  );
+}
+
+/* Animations: on by default, but the 3D model and husky stop when the OS asks for reduced motion. This overrides that. */
+function MotionToggle() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { try { setOn(localStorage.getItem("violet-motion") === "on"); } catch { /* storage blocked */ } }, []);
+  function set(v: boolean) { setOn(v); try { localStorage.setItem("violet-motion", v ? "on" : "off"); } catch { /* ignore */ } }
+  return (
+    <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
+      Enable animations even if my computer asks for reduced motion
+    </label>
   );
 }

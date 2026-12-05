@@ -554,3 +554,8 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 
 /* Home hero, Pup mode: the gasket viewer fills the same stage as the husky */
 .pet-stage .gasket-stage { width: 100%; height: 100%; min-height: 280px; }
+
+/* Blendy UI hard-codes light surfaces; dark needs more specific values so the Dark option works in that mode too. */
+:root[data-theme="dark"][data-ui="studio"] { --surface: #151020; --surface-2: #1a1428; --ink: #f1ecfb; --muted: #a094bd; --line: #2a2040; }
+:root[data-theme="dark"][data-ui="studio"] body,
+:root[data-theme="dark"][data-ui="studio"] .studio-on { background: #0c0814; }

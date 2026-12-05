@@ -9,7 +9,7 @@ import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
 import { GasketStage } from "./model/GasketStage";
-import { Agents, Analytics, Assistant, Automations, Calendar, Calls, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
+import { Agents, Analytics, Assistant, Automations, Calendar, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
 const MAIN: NavItem[] = [
@@ -19,7 +19,6 @@ const MAIN: NavItem[] = [
   { id: "calendar", label: "Calendar", icon: "calendar" },
   { id: "automations", label: "Automations", icon: "bolt" },
   { id: "agents", label: "Agents", icon: "spark" },
-  { id: "calls", label: "Calls", icon: "phone" },
   { id: "contacts", label: "Contacts", icon: "users" },
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "memory", label: "Memory", icon: "brain", personal: true },
@@ -324,7 +323,6 @@ export default function Home() {
             {view === "calendar" && <Calendar key={ws.id} {...common} />}
             {view === "automations" && <Automations key={ws.id} {...common} />}
             {view === "agents" && <Agents key={ws.id} {...common} go={go} />}
-            {view === "calls" && <Calls />}
             {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}
           </main>
           {studio && (
