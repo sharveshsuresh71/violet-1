@@ -10,6 +10,8 @@
 
    A soft ground shadow sits under the husky so it looks placed on the page, not floating. */
 
+import { bark as dogBark } from "./sound";
+
 export type HuskyMode = "pup" | "big";
 export type HuskyMood = "idle" | "happy" | "thinking" | "sad" | "talk";
 export const MODEL_URL = "/models/husky-dog.glb";
@@ -266,6 +268,7 @@ export async function mountHusky(
     if (playing !== wasPlaying) {
       wasPlaying = playing;
       if (mixer) fadeTo(playing && playA ? playA : idleA);
+      if (playing) { try { dogBark("play"); } catch { /* audio blocked until first tap */ } }
     }
     if (mixer) mixer.update(dt);
 
