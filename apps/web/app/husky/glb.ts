@@ -117,7 +117,16 @@ function loadBase(): Promise<Base> {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
         const sm = m as import("three").MeshStandardMaterial;
-        if (sm && "envMapIntensity" in sm) sm.envMapIntensity = 1.1;
+        if (sm && "envMapIntensity" in sm) {
+          sm.envMapIntensity = 0.9;
+          sm.metalness = 0;                      // fur is not metal; keep it dielectric
+          sm.roughness = 0.85;                   // soft, matte fur highlight (the roughness map still varies it)
+          if (sm.normalScale) sm.normalScale.set(1.25, 1.25);   // stronger fur detail
+          for (const tex of [sm.map, sm.normalMap, sm.roughnessMap, sm.metalnessMap]) {
+            if (tex) tex.anisotropy = 8;          // sharp textures at angles
+          }
+          sm.needsUpdate = true;
+        }
         if (sm && !rigged) patchRig(sm);
       }
     });
@@ -162,13 +171,15 @@ export async function mountHusky(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.05;
   renderer.setClearColor(0x000000, 0);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const scene = new THREE.Scene();
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(2, 3, 4); scene.add(key);
+  const hemi = new THREE.HemisphereLight(0xfff6ee, 0x4a3a30, 0.55); scene.add(hemi);   // sky/ground bounce
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.5); key.position.set(2.5, 3.5, 4); scene.add(key); // warm key
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45); fill.position.set(-3, 1, 2); scene.add(fill); // cool fill
   const rim = new THREE.DirectionalLight(MOOD.idle.rim, 0.9); rim.position.set(-3, 1.5, -2); scene.add(rim);
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
