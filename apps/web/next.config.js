@@ -18,6 +18,7 @@ const csp = [
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",
+  "frame-src 'self' https://*.daily.co",   // embedded Daily call window
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",

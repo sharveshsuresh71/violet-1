@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import Base, engine
-from .routers import agents, analytics, approvals, auth, automations, business, calendar, commands, conversations, memory, tasks, trust, voice, workspaces
+from .routers import agents, analytics, approvals, auth, automations, business, calendar, calls, commands, conversations, memory, tasks, trust, voice, workspaces
 
 logging.basicConfig(level=logging.INFO, format='{"t":"%(asctime)s","lvl":"%(levelname)s","logger":"%(name)s","msg":"%(message)s"}')
 log = logging.getLogger("violet")
@@ -70,7 +70,7 @@ app.add_middleware(
 )
 
 for r in (auth.router, workspaces.router, conversations.router, tasks.router, analytics.router, memory.router, voice.router,
-          approvals.router, business.router, trust.router, commands.router, calendar.router, automations.router, agents.router):
+          approvals.router, business.router, trust.router, commands.router, calendar.router, automations.router, agents.router, calls.router):
     app.include_router(r, prefix="/api/v1")
 
 

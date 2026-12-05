@@ -985,19 +985,35 @@ export function Agents({ ws, go }: P & { go: Go }) {
 }
 
 /* ───────────────────────── Calls ───────────────────────── */
-export function Calls() {
+export function Calls({ ws }: P) {
+  const toast = useToast();
+  const [room, setRoom] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    setBusy(true);
+    try { const r = await api<{ url: string }>("/calls/room", { method: "POST", workspaceId: ws.id }); setRoom(r.url); }
+    catch (x) { toast(msg(x), true); } finally { setBusy(false); }
+  }
+  async function copy() {
+    if (!room) return;
+    try { await navigator.clipboard?.writeText(room); toast("Invite link copied"); }
+    catch { toast("Couldn't copy. Select the link and copy it.", true); }
+  }
   return (
     <>
-      <PageHead title="Calls" sub="Let Violet answer and make phone calls." />
-      <section className="card" style={{ padding: 20, maxWidth: 680 }}>
-        <h3>Phone calls need a telephony account</h3>
-        <p className="muted">Calls connect Violet to a phone number through a telephony provider such as Twilio. That provider needs its own account, a purchased number and billing, so calls can't work until one is connected.</p>
-        <ol className="small" style={{ lineHeight: 1.7 }}>
-          <li>Create an account with a telephony provider and buy a phone number.</li>
-          <li>Add its credentials to the API host as environment variables.</li>
-          <li>Point the provider's voice webhook at the Violet API.</li>
-        </ol>
-        <p className="muted small">Until then, Violet can still talk and listen in the Assistant, and you can schedule its replies with Automations.</p>
+      <PageHead title="Calls" sub="Start a video or voice call. Share the invite link with anyone. Rooms end after two hours." />
+      <section className="card" style={{ padding: 20, display: "grid", gap: 12 }}>
+        {!room && <div><button className="btn" onClick={() => void start()} disabled={busy}><Icon name="phone" />{busy ? "Starting…" : "Start a call"}</button></div>}
+        {room && (
+          <>
+            <div className="row small">
+              <span className="grow muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{room}</span>
+              <button className="btn ghost sm" onClick={() => void copy()}>Copy invite link</button>
+              <button className="btn quiet sm" onClick={() => setRoom(null)}>End</button>
+            </div>
+            <iframe src={room} title="Violet call" allow="camera; microphone; fullscreen; display-capture; autoplay" style={{ width: "100%", height: 520, border: 0, borderRadius: 16 }} />
+          </>
+        )}
       </section>
     </>
   );

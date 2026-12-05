@@ -78,6 +78,21 @@ export function GasketStage() {
       model.position.sub(center);
       const s = 3.2 / Math.max(size.x, size.y, size.z);
       pivot.add(model);
+
+      // Rigged figure: loop idle, and play the one-shot play clip when tapped.
+      let mixer: T.AnimationMixer | null = null;
+      let playAct: T.AnimationAction | null = null;
+      let lastNow = 0;
+      const clips = gltf.animations ?? [];
+      const idleClip = clips.find((a) => /idle/i.test(a.name)) ?? clips[0];
+      const playClip = clips.find((a) => /play/i.test(a.name));
+      if (idleClip) {
+        mixer = new THREE.AnimationMixer(model);
+        mixer.clipAction(idleClip).play();
+        if (playClip) { playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false; }
+      }
+      const onTap = () => { playAct?.reset().play(); };
+      el.addEventListener("pointerdown", onTap);
       pivot.scale.setScalar(s);
       floor.position.y = -(size.y * s) / 2 - 0.9;
 
@@ -96,6 +111,8 @@ export function GasketStage() {
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
         if (!visible || document.hidden) return;
+        const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0); lastNow = now;
+        mixer?.update(dt);
         const t = (now - t0) / 1000;
         pointer.sx += (pointer.x - pointer.sx) * 0.04;
         pointer.sy += (pointer.y - pointer.sy) * 0.04;
@@ -112,6 +129,7 @@ export function GasketStage() {
         cancelAnimationFrame(raf);
         ro.disconnect(); io.disconnect();
         window.removeEventListener("pointermove", onMove);
+        el.removeEventListener("pointerdown", onTap);
         pmrem.dispose(); renderer.dispose();
         canvas.remove();
       };
