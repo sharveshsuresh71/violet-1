@@ -4,7 +4,7 @@
    TWO MODES OF MOTION
    1. Rigged GLB (preferred): if the GLB contains animation clips (idle, play, walk, bark), the husky plays
       them with smooth crossfades. Export a rigged husky from Blender or a CC0 animal pack to get this.
-   2. Static GLB (fallback, the current file): a photogrammetry scan with no skeleton. Motion is rigid and
+   2. Static GLB (fallback, for models without clips): a photogrammetry scan with no skeleton. Motion is rigid and
       smooth on the whole body: a soft bob, a slight sway, a forward dip for play moments. No mesh warping,
       because per-vertex warping on a scan causes shearing and shaking.
 
@@ -113,6 +113,7 @@ function loadBase(): Promise<Base> {
     loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(MODEL_URL);
     const model = gltf.scene;
+    const hasClips = (gltf.animations ?? []).length > 0;
     model.traverse((o) => {
       const mesh = o as import("three").Mesh;
       if (!mesh.isMesh) return;
@@ -129,7 +130,8 @@ function loadBase(): Promise<Base> {
           }
           sm.needsUpdate = true;
         }
-        if (sm && !rigged) patchRig(sm);
+        // Rigged models skip the breath patch: it moves vertices before skinning, which shears the skinned mesh.
+        if (sm && !rigged && !hasClips) patchRig(sm);
       }
     });
     rigged = true;
@@ -227,6 +229,7 @@ export async function mountHusky(
     current = a;
   };
   if (idleA) fadeTo(idleA);
+  else if (animations.length) console.warn("[husky] GLB has clips but no idle clip; husky will not animate at rest.");
 
   // One-off clips (bark, walk) play for a fixed time, then the husky returns to idle or play.
   let overrideLeft = 0;
