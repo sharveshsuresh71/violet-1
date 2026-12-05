@@ -559,3 +559,9 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 :root[data-theme="dark"][data-ui="studio"] { --surface: #151020; --surface-2: #1a1428; --ink: #f1ecfb; --muted: #a094bd; --line: #2a2040; }
 :root[data-theme="dark"][data-ui="studio"] body,
 :root[data-theme="dark"][data-ui="studio"] .studio-on { background: #0c0814; }
+
+/* Blendy UI dark mode: fields and pills must use the dark palette too. */
+:root[data-theme="dark"][data-ui="studio"] { --violet-soft: #251a47; --violet-ink: #c4b0ff; }
+:root[data-theme="dark"][data-ui="studio"] input,
+:root[data-theme="dark"][data-ui="studio"] select,
+:root[data-theme="dark"][data-ui="studio"] textarea { color: var(--ink); background-color: var(--surface-2); border-color: var(--line-strong); }

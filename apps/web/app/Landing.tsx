@@ -106,6 +106,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       setSize();
 
       let modelH = 1;
+      let mixer: import("three").AnimationMixer | null = null;
       try {
         const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.loadAsync(MODEL_URL);
@@ -115,6 +116,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         const box = new THREE.Box3().setFromObject(model);
         const c = box.getCenter(new THREE.Vector3()); modelH = box.getSize(new THREE.Vector3()).y || 1;
         model.position.sub(c); sway.add(model);
+        const idleClip = gltf.animations.find((a) => /idle/i.test(a.name)) ?? gltf.animations[0];
+        if (idleClip) { mixer = new THREE.AnimationMixer(model); mixer.clipAction(idleClip).play(); }
         const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         model.traverse((o) => {
           const m = (o as import("three").Mesh).material as import("three").MeshStandardMaterial | undefined;
@@ -173,6 +176,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
 
         if (!reduce && len > 0 && path.current) { off = (off + 70 * dt) % len; path.current.setAttribute("startOffset", String(-off)); }
         updateRigIdle(now);
+        mixer?.update(dt);
         renderer.render(scene, camera);
 
         // Adapt resolution on slow devices (≈ below 40 fps for a second).
