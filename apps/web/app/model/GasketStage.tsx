@@ -1,0 +1,124 @@
+"use client";
+/* The sign-in page's 3D part: the gasket model, lit like a product shot.
+   It turns slowly, floats gently, leans toward the cursor, and casts a soft contact shadow.
+   It is loaded only on the sign-in screen, and it stops animating when it is off screen or motion is reduced. */
+import { useEffect, useRef } from "react";
+import type * as T from "three";
+
+export function GasketStage() {
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let dead = false, raf = 0, visible = true;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      pointer.x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+      pointer.y = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+    };
+    let cleanup = () => {};
+
+    (async () => {
+      const THREE: typeof T = await import("three");
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+      const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
+      if (dead) return;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      const canvas = renderer.domElement;
+      canvas.style.width = "100%"; canvas.style.height = "100%"; canvas.style.display = "block";
+      el.appendChild(canvas);
+
+      const scene = new THREE.Scene();
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+      const key = new THREE.DirectionalLight(0xfff3e6, 2.1);
+      key.position.set(3, 5, 4); key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 5; key.shadow.bias = -0.0004;
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0xcfe0ff, 0.7); fill.position.set(-4, 2, 3); scene.add(fill);
+      const rim = new THREE.DirectionalLight(0xffffff, 1.3); rim.position.set(0, 3, -5); scene.add(rim);
+
+      const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+      camera.position.set(0, 0.8, 9);
+      camera.lookAt(0, 0, 0);
+
+      const pivot = new THREE.Group();
+      scene.add(pivot);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.ShadowMaterial({ opacity: 0.22 }));
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+      scene.add(floor);
+
+      const gltf = await new GLTFLoader().loadAsync("/models/gasket.glb");
+      if (dead) return;
+      const model = gltf.scene;
+      model.traverse((o) => {
+        const m = o as T.Mesh;
+        if (!m.isMesh) return;
+        m.castShadow = true; m.receiveShadow = true;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) {
+          const sm = mat as T.MeshStandardMaterial;
+          if (sm && "envMapIntensity" in sm) sm.envMapIntensity = 1.0;
+        }
+      });
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      model.position.sub(center);
+      const s = 3.2 / Math.max(size.x, size.y, size.z);
+      pivot.add(model);
+      pivot.scale.setScalar(s);
+      floor.position.y = -(size.y * s) / 2 - 0.9;
+
+      const resize = () => {
+        const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h; camera.updateProjectionMatrix();
+      };
+      resize();
+      const ro = new ResizeObserver(resize); ro.observe(el);
+      const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; });
+      io.observe(el);
+      window.addEventListener("pointermove", onMove, { passive: true });
+
+      const t0 = performance.now();
+      const frame = (now: number) => {
+        raf = requestAnimationFrame(frame);
+        if (!visible || document.hidden) return;
+        const t = (now - t0) / 1000;
+        pointer.sx += (pointer.x - pointer.sx) * 0.04;
+        pointer.sy += (pointer.y - pointer.sy) * 0.04;
+        pivot.rotation.y = t * 0.32 + pointer.sx * 0.55;           // slow turn, pulled by the cursor
+        pivot.rotation.x = -0.18 + pointer.sy * 0.22 + Math.sin(t * 0.6) * 0.035;
+        pivot.rotation.z = Math.sin(t * 0.45) * 0.03;
+        pivot.position.y = Math.sin(t * 0.9) * 0.09;                 // float
+        renderer.render(scene, camera);
+      };
+      if (reduce) renderer.render(scene, camera);
+      else raf = requestAnimationFrame(frame);
+
+      cleanup = () => {
+        cancelAnimationFrame(raf);
+        ro.disconnect(); io.disconnect();
+        window.removeEventListener("pointermove", onMove);
+        pmrem.dispose(); renderer.dispose();
+        canvas.remove();
+      };
+    })().catch(() => { /* if WebGL is unavailable, the panel simply stays empty */ });
+
+    return () => { dead = true; cleanup(); };
+  }, []);
+
+  return <div ref={host} className="gasket-stage" role="img" aria-label="A gasket part, slowly turning" />;
+}

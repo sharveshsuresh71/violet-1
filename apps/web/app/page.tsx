@@ -5,6 +5,7 @@ import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
+import { GasketStage } from "./model/GasketStage";
 import { Analytics, Assistant, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
@@ -123,8 +124,8 @@ function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; i
       <section className="auth-art">
         <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet{onBack && <button type="button" className="back" onClick={onBack}>← Back to home</button>}</div>
         <div><h1 className="grad">Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
-        <div className="auth-pet"><HuskyPet mode="big" mood={huskyMood} size="100%" /></div>
-        <p className="pet-tip">Tap Violet to hear her bark. Double-tap for a spin.</p>
+        <div className="auth-pet"><GasketStage /></div>
+        <p className="pet-tip">A quiet part, turning slowly. Move your cursor to lean it.</p>
       </section>
       <section className="auth-form">
         <form onSubmit={submit} aria-label={reg ? "Create account" : "Log in"} className={`glass ${shake ? "shake" : ""}`}>
@@ -290,6 +291,7 @@ export default function Home() {
 
         {studio && (
           <>
+            <div className="sx-deco" aria-hidden="true"><i /><i /><i /></div>
             <div className="sx-word" aria-hidden="true">{current.label}</div>
             <div key={`wipe-${view}`} className="sx-wipe" aria-hidden="true" />
             <header className="sx-top">

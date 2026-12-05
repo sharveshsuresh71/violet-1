@@ -447,30 +447,41 @@ export function Voice({ ws }: P) {
   if (err) return <div className="err" role="alert">{err}</div>;
   if (!data) return <Skeleton h={140} n={3} />;
   return (
-    <>
-      <PageHead title="Voice" sub="Choose how Violet sounds. Audio is generated on request. Live phone conversations aren't available yet." />
-      <div className="stack">
-        <div className="row wrap">
-          <span className={`pill ${data.tts_configured ? "ok" : "warn"}`}><span className="dot" />Speech: {data.tts_configured ? "ready" : "not set up"}</span>
-          <span className={`pill ${data.stt_configured ? "ok" : "warn"}`}><span className="dot" />Listening: {data.stt_configured ? "ready" : "not set up"}</span>
-        </div>
-        <section className="card">
-          <div className="form-grid">
-            <label className="f full">Fish Audio voice ID<input value={f.reference_id ?? ""} onChange={(e) => setF({ ...f, reference_id: e.target.value })} placeholder="Paste a reference ID" /></label>
-            <label className="f">Speed <span className="hint">0.5 to 2</span><input type="number" step="0.1" min="0.5" max="2" value={f.speed ?? 1} onChange={(e) => setF({ ...f, speed: Number(e.target.value) })} /></label>
-            <label className="f">Language<select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{[["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["ta-en", "Tamil + English"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            <label className="f">Audio format<select value={f.audio_format} onChange={(e) => setF({ ...f, audio_format: e.target.value })}>{["mp3", "wav", "opus"].map((l) => <option key={l}>{l}</option>)}</select></label>
-            <label className="f full">Greeting<input value={f.greeting ?? ""} onChange={(e) => setF({ ...f, greeting: e.target.value })} /></label>
+    <div className="vx">
+      <header className="vx-hero">
+        <div className={`vx-orb ${busy ? "talking" : ""}`} aria-hidden="true"><i /><i /><i /><b /></div>
+        <div className="vx-hero-text">
+          <h2>Voice</h2>
+          <p>Choose how Violet sounds. Audio is made when you ask for it. Live phone calls aren’t available yet.</p>
+          <div className="vx-pills">
+            <span className={`pill ${data.tts_configured ? "ok" : "warn"}`}><span className="dot" />Speech: {data.tts_configured ? "ready" : "not set up"}</span>
+            <span className={`pill ${data.stt_configured ? "ok" : "warn"}`}><span className="dot" />Listening: {data.stt_configured ? "ready" : "not set up"}</span>
           </div>
-          <div className="row" style={{ marginTop: 18 }}><button className="btn" onClick={save}>Save voice</button></div>
+        </div>
+      </header>
+
+      <div className="vx-grid">
+        <section className="vx-card">
+          <h3>Voice settings</h3>
+          <div className="vx-fields">
+            <label className="vx-field full">Fish Audio voice ID<input value={f.reference_id ?? ""} onChange={(e) => setF({ ...f, reference_id: e.target.value })} placeholder="Paste a reference ID" /></label>
+            <label className="vx-field">Speed<span className="hint">0.5 to 2</span><input type="number" step="0.1" min="0.5" max="2" value={f.speed ?? 1} onChange={(e) => setF({ ...f, speed: Number(e.target.value) })} /></label>
+            <label className="vx-field">Language<select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{[["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["ta-en", "Tamil + English"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="vx-field">Audio format<select value={f.audio_format} onChange={(e) => setF({ ...f, audio_format: e.target.value })}>{["mp3", "wav", "opus"].map((l) => <option key={l}>{l}</option>)}</select></label>
+            <label className="vx-field full">Greeting<input value={f.greeting ?? ""} onChange={(e) => setF({ ...f, greeting: e.target.value })} /></label>
+          </div>
+          <div className="vx-actions"><button className="btn" onClick={save}>Save voice</button></div>
         </section>
-        <section className="card">
-          <h3 style={{ marginBottom: 12 }}>Try it</h3>
-          <div className="row"><input aria-label="Text to speak" value={text} onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={busy || !text.trim()} onClick={test}><Icon name="mic" />{busy ? "Generating…" : "Speak"}</button></div>
-          {url && <audio controls src={url} autoPlay style={{ width: "100%", marginTop: 14 }} />}
+
+        <section className="vx-card">
+          <h3>Try it</h3>
+          <div className={`vx-wave ${busy ? "live" : ""}`} aria-hidden="true">{Array.from({ length: 28 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.09}s` }} />)}</div>
+          <label className="vx-field full">What should Violet say?<textarea rows={3} aria-label="Text to speak" value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <div className="vx-actions"><button className="btn" disabled={busy || !text.trim()} onClick={test}><Icon name="mic" />{busy ? "Generating…" : "Speak"}</button></div>
+          {url && <audio controls src={url} autoPlay className="vx-audio" />}
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
