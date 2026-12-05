@@ -241,10 +241,6 @@ export default function Home() {
     { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
   ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
 
-  if (me === undefined) return <Splash />;
-  if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
-  if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
-
   const current = items.find((n) => n.id === view) ?? items[0];
   const sxIdx = Math.max(0, items.findIndex((n) => n.id === view));
   const sxGo = (d: number) => { if (items.length) go(items[(sxIdx + d + items.length) % items.length].id); };
@@ -256,6 +252,10 @@ export default function Home() {
     if (studio) document.documentElement.style.setProperty("--sx-bg", SX_BG[sxIdx % SX_BG.length]);
     else document.documentElement.style.removeProperty("--sx-bg");
   }, [studio, sxIdx]);
+  if (me === undefined) return <Splash />;
+  if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
+  if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
+
   const common = { ws };
   const tab = (n: NavItem) => (
     <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}><Icon name={n.icon} />{n.label.split(" ")[0]}</button>
