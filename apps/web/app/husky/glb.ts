@@ -216,6 +216,9 @@ export async function mountHusky(
   };
   const idleA = clip(/idle/i) ?? (mixer && animations[0] ? mixer.clipAction(animations[0]) : null);
   const playA = clip(/play|bow|jump|dance|attack/i);
+  const barkA = clip(/bark/i);
+  const walkA = clip(/walk/i);
+  if (barkA) { barkA.setLoop(THREE.LoopOnce, 1); barkA.clampWhenFinished = true; }
   let current: import("three").AnimationAction | null = null;
   const fadeTo = (a: import("three").AnimationAction | null) => {
     if (!a || a === current) return;
@@ -224,6 +227,14 @@ export async function mountHusky(
     current = a;
   };
   if (idleA) fadeTo(idleA);
+
+  // One-off clips (bark, walk) play for a fixed time, then the husky returns to idle or play.
+  let overrideLeft = 0;
+  const startOverride = (a: import("three").AnimationAction | null, secs: number) => {
+    if (!mixer || !a) return;
+    overrideLeft = secs;
+    fadeTo(a);
+  };
 
   let tMode: HuskyMode = o.mode;
   let tMood: HuskyMood = o.mood;
@@ -261,6 +272,7 @@ export async function mountHusky(
     autoT -= dt;
     if (autoT <= 0) {
       if (tMood === "happy" || Math.random() < 0.5) playT = 0;
+      else if (walkA && playT >= PLAY_LEN) startOverride(walkA, 3.5);
       autoT = 8 + Math.random() * 12;
     }
     if (playT < PLAY_LEN) playT = Math.min(PLAY_LEN, playT + dt);
@@ -269,6 +281,10 @@ export async function mountHusky(
       wasPlaying = playing;
       if (mixer) fadeTo(playing && playA ? playA : idleA);
       if (playing) { try { dogBark("play"); } catch { /* audio blocked until first tap */ } }
+    }
+    if (overrideLeft > 0) {
+      overrideLeft -= dt;
+      if (overrideLeft <= 0) fadeTo(playing && playA ? playA : idleA);
     }
     if (mixer) mixer.update(dt);
 
@@ -329,7 +345,7 @@ export async function mountHusky(
     look(x, y) { lookX = Math.max(-1, Math.min(1, x)); lookY = Math.max(-1, Math.min(1, y)); },
     poke() { pokeT = 0; playT = 0; },
     play() { playT = 0; },
-    bark() { barkT = 0; },
+    bark() { barkT = 0; if (barkA) startOverride(barkA, barkA.getClip().duration); },
     spin() { spinT = 0; },
     resize(nw, nh, nd) { w = Math.max(1, nw); h = Math.max(1, nh); dpr = Math.min(2, Math.max(1, nd)); applySize(); },
     dispose() {
