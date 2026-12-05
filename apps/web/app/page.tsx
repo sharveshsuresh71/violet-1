@@ -9,13 +9,17 @@ import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
 import { GasketStage } from "./model/GasketStage";
-import { Analytics, Assistant, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
+import { Agents, Analytics, Assistant, Automations, Calendar, Calls, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
 const MAIN: NavItem[] = [
   { id: "overview", label: "Home", icon: "home" },
   { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "tasks", label: "Tasks", icon: "check" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
+  { id: "automations", label: "Automations", icon: "bolt" },
+  { id: "agents", label: "Agents", icon: "spark" },
+  { id: "calls", label: "Calls", icon: "phone" },
   { id: "contacts", label: "Contacts", icon: "users" },
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "memory", label: "Memory", icon: "brain", personal: true },
@@ -23,10 +27,6 @@ const MAIN: NavItem[] = [
   { id: "voice", label: "Voice", icon: "mic" },
   { id: "trust", label: "Trust Center", icon: "shield" },
   { id: "settings", label: "Settings", icon: "gear" },
-];
-const SOON: { label: string; icon: IconName }[] = [
-  { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, 
-  { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" },
 ];
 
 /* Studio backdrops: one flat pastel per section, from the Blendy palette (lilac, mint, butter, pink, sky, peach). */
@@ -276,8 +276,6 @@ export default function Home() {
               <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
                 <Icon name={n.icon} />{n.label}{n.id === "trust" && pending > 0 && <span className="badge" aria-label={`${pending} pending`}>{pending}</span>}
               </button>))}
-            <div className="group">Coming soon</div>
-            {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
           <div className="rail-foot">
             <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(true)}><Icon name="spark" />Blendy UI</button>
@@ -323,6 +321,10 @@ export default function Home() {
             {view === "analytics" && <Analytics key={ws.id} {...common} />}
             {view === "knowledge" && ws.kind === "business" && <Knowledge key={ws.id} {...common} />}
             {view === "trust" && <Trust key={ws.id} {...common} />}
+            {view === "calendar" && <Calendar key={ws.id} {...common} />}
+            {view === "automations" && <Automations key={ws.id} {...common} />}
+            {view === "agents" && <Agents key={ws.id} {...common} go={go} />}
+            {view === "calls" && <Calls />}
             {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}
           </main>
           {studio && (
