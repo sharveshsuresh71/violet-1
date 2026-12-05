@@ -189,7 +189,8 @@ export async function mountHusky(
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
   const VH = 2 * Math.tan((28 * Math.PI) / 360) * 10;
-  const fit = (0.9 * VH) / height;
+  // 0.76 leaves room for the bob, hop and tilt so the feet and ears never leave the canvas.
+  const fit = (0.76 * VH) / height;
 
   const place = new THREE.Group();
   const spin = new THREE.Group();

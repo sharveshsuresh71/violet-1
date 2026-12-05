@@ -35,7 +35,9 @@ export function GasketStage() {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       const canvas = renderer.domElement;
-      canvas.style.width = "100%"; canvas.style.height = "100%"; canvas.style.display = "block";
+      canvas.style.position = "absolute"; canvas.style.inset = "0"; canvas.style.width = "100%"; canvas.style.height = "100%"; canvas.style.display = "block";
+      renderer.setClearColor(0x000000, 0);   // transparent background, no dark box
+      el.style.position = "relative";
       el.appendChild(canvas);
 
       const scene = new THREE.Scene();
@@ -93,6 +95,12 @@ export function GasketStage() {
         if (playClip) { playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false; }
       }
       const onTap = () => { playAct?.reset().play(); };
+      let nextPlay = 7 + Math.random() * 5;   // seconds until the next unprompted play moment
+      const autoPlay = (dt: number) => {
+        if (!playAct) return;
+        nextPlay -= dt;
+        if (nextPlay <= 0) { playAct.reset().play(); nextPlay = 7 + Math.random() * 5; }
+      };
       el.addEventListener("pointerdown", onTap);
       pivot.scale.setScalar(s);
       floor.position.y = -(size.y * s) / 2 - 0.9;
@@ -122,6 +130,7 @@ export function GasketStage() {
         raf = requestAnimationFrame(frame);
         if (!visible || document.hidden) return;
         const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0); lastNow = now;
+        autoPlay(dt);
         mixer?.update(dt);
         const t = (now - t0) / 1000;
         pointer.sx += (pointer.x - pointer.sx) * 0.04;

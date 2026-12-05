@@ -1,7 +1,8 @@
-# Partial fixes (untested)
+# Fixes (untested: no build, test or browser run was possible)
 
-- apps/web/app/husky/glb.ts: skip the breath vertex patch on rigged GLBs (it runs before skinning); warn when clips have no idle clip; comment fix.
-- apps/web/app/model/GasketStage.tsx: camera distance now fits the figure's bounding sphere for both vertical and horizontal field of view (phone widths).
+- apps/web/app/husky/glb.ts: skip breath vertex patch on rigged GLBs; warn when no idle clip; husky fit 0.76 of canvas height.
+- apps/web/app/Landing.tsx: skip rigMaterials() when the GLB has clips, so idle drives the husky.
+- apps/web/app/model/GasketStage.tsx: camera fits figure (vertical and horizontal FOV); canvas pinned; transparent clear; idle loop plus play every 7-12 s and on tap.
+- apps/web/app/globals.css: Blendy studio pages get layered gradient backgrounds (light) and a deep-violet gradient (dark), with a slow drift animation unless reduced motion is set.
 
-NOT fixed yet: colorless Blendy Tasks page, dark box around figures, home card crop, landing gasket crop, Memory dark-mode select/pill, Calls/Calendar/Automations checks, 409 message on register.
-Not verified: no build, tests, or browser run were possible in the authoring environment.
+Still open: landing gasket crop, Memory dark-mode select/pill, Calls/Calendar/Automations checks, register 409 message, Tasks page content effects beyond background.

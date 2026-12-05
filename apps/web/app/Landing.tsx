@@ -112,7 +112,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         const gltf = await loader.loadAsync(MODEL_URL);
         if (dead) { renderer.dispose(); return; }
         const model = gltf.scene;
-        rigMaterials(model);
+        // Rigged GLBs play their own clips. The breath shader moves vertices before skinning, so skip it there.
+        if (gltf.animations.length === 0) rigMaterials(model);
         const box = new THREE.Box3().setFromObject(model);
         const c = box.getCenter(new THREE.Vector3()); modelH = box.getSize(new THREE.Vector3()).y || 1;
         model.position.sub(c); sway.add(model);
