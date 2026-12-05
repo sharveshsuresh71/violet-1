@@ -258,6 +258,7 @@ export default function Home() {
               <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>
                 <Icon name={n.icon} />{n.label}{n.id === "trust" && pending > 0 && <span className="badge" aria-label={`${pending} pending`}>{pending}</span>}
               </button>))}
+            <a href="/motion/" className="motion-link" style={{ display: "flex", alignItems: "center", gap: 12, height: 38, padding: "0 12px", borderRadius: 10, color: "var(--muted)", fontWeight: 520, textDecoration: "none" }}><Icon name="spark" />AXON motion lab</a>
             <div className="group">Coming soon</div>
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>

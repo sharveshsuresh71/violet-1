@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXON..</title>
+<meta name="description" content="AXON is a motion research studio: an open logbook of real-time rendering studies in particles, fluids and signed surfaces.">
+<style>
+:root{--accent:#aa88ff;--text:#dddddd;--muted:#8a8a8a;--chip:#1c1c1c;--line:#2a2a2a}
+html,body{height:100%;margin:0;background:#000;overflow:hidden;color:var(--text);font-family:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;font-size:13px;line-height:1.35;letter-spacing:.02em;text-transform:uppercase}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.ui{position:fixed;inset:0;z-index:1;pointer-events:none}
+.brand{position:absolute;top:24px;left:24px;display:flex;gap:14px;align-items:center;mix-blend-mode:plus-lighter}
+.brand svg{width:40px;height:40px;display:block}
+.brand .name{font-size:20px;color:#fff;line-height:1}
+.brand .sub{font-size:11px;color:var(--muted);margin-top:2px}
+.counter{position:absolute;top:24px;right:24px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#0a0a0a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+.tags{position:absolute;top:120px;left:24px;width:320px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+.tags button{background:var(--chip);color:#cfcfcf;border:0;padding:5px 9px;font:inherit;font-size:11px;text-transform:uppercase;cursor:pointer;letter-spacing:.02em}
+.tags button.on{background:#e6e6e6;color:#000}
+.list{position:absolute;top:250px;left:24px;bottom:0;width:320px;overflow-y:auto;pointer-events:auto;scrollbar-width:none;-ms-overflow-style:none;padding-bottom:40px}
+.list::-webkit-scrollbar{display:none}
+.card{padding:18px 0;border-top:1px solid var(--line)}
+.thumb{height:160px;border-radius:2px;background:#0a0a0a;overflow:hidden}
+.thumb video{width:100%;height:100%;object-fit:cover;display:block}
+.meta{display:flex;justify-content:space-between;gap:16px;margin-top:10px;font-size:12px}
+.meta .l{color:#fff;white-space:pre-line}
+.meta .r{color:var(--muted);text-align:right;white-space:pre-line}
+.about{position:absolute;right:90px;top:50%;transform:translateY(-50%);width:380px;mix-blend-mode:plus-lighter;text-align:left}
+.about .blk{margin-bottom:2.2em}
+.about h2{font-size:13px;color:var(--accent);margin:0 0 1em;font-weight:600}
+.about p{text-align:justify;margin:0 0 1em}
+.about ul{list-style:inside;margin:0 0 1em;padding:0}
+.about a{display:block;color:var(--text);text-decoration:underline;margin:4px 0;pointer-events:auto;transition:opacity .3s}
+.about a:hover{opacity:.7}
+@media (max-width:1100px){.about{right:24px;width:320px}}
+@media (max-width:760px){
+  .list,.tags{display:none}
+  .about{left:24px;right:24px;bottom:24px;top:auto;transform:none;width:auto;text-align:left}
+  .about p{text-align:left}
+  .about .blk{margin-bottom:1.6em}
+}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="ui">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18.5" fill="none" stroke="#fff" stroke-width="1.6"/>
+      <polygon id="star" fill="#fff" points=""/>
+    </svg>
+    <div>
+      <div class="name">AXON</div>
+      <div class="sub">Motion research</div>
+    </div>
+  </div>
+  <div class="counter">07</div>
+
+  <div class="tags" id="tags"></div>
+
+  <div class="list" id="list"></div>
+
+  <div class="about">
+    <div class="blk">
+      <h2>[info]</h2>
+      <p>Studies are published as they are built and may not run on every device.</p>
+    </div>
+    <div class="blk">
+      <h2>[aims]</h2>
+      <p>An open logbook of real-time rendering research: surfaces, fluids, fields, and the little tools we build to shape them.</p>
+      <p>It is here to keep the work in view and to give each new project a place to grow.</p>
+    </div>
+    <div class="blk">
+      <h2>[exploring]</h2>
+      <ul><li>• Signed surfaces</li><li>• Cursor turbulence</li><li>• Compute passes</li><li>• Type in 3D space</li></ul>
+    </div>
+    <div class="blk">
+      <h2>[connect]</h2>
+      <a href="#">Index -&gt; AXON</a>
+      <a href="mailto:hello@axonlab.dev">Mail -&gt; hello@axonlab.dev</a>
+    </div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var R2 = "https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/aaaf/";
+
+  /* ---------- static UI ---------- */
+  // 8-point star inside the brand circle
+  (function star() {
+    var pts = [], cx = 20, cy = 20, ro = 12, ri = 5;
+    for (var i = 0; i < 16; i++) {
+      var r = i % 2 ? ri : ro, a = (Math.PI * 2 * i) / 16 - Math.PI / 2;
+      pts.push((cx + Math.cos(a) * r).toFixed(2) + "," + (cy + Math.sin(a) * r).toFixed(2));
+    }
+    document.getElementById("star").setAttribute("points", pts.join(" "));
+  })();
+
+  var chips = ["All", "Light", "Physics", "Fluids", "Grid", "Audio", "Volumes", "Particles", "Capture", "Render"];
+  var tagsEl = document.getElementById("tags");
+  chips.forEach(function (c, i) {
+    var b = document.createElement("button");
+    b.textContent = c;
+    if (i === 0) b.className = "on";
+    b.addEventListener("click", function () {
+      tagsEl.querySelectorAll("button").forEach(function (x) { x.className = ""; });
+      b.className = "on";
+    });
+    tagsEl.appendChild(b);
+  });
+
+  var cards = [
+    { src: R2 + "oraciteslArea.mp4", l: "Lattices / zone", r: "Ambient light\n/ study" },
+    { src: R2 + "facet-glass-hero.mp4", l: "Prism / shell", r: "Dispersion hero\n/ render" },
+    { src: R2 + "stellarmind-hero.mp4", l: "Nebular / loop", r: "Procedural hero\n/ sequence" },
+    { src: R2 + "thedropthroughArea.mp4", l: "Fall / forward", r: "Dolly track\n/ study" }
+  ];
+  var listEl = document.getElementById("list");
+  cards.forEach(function (c) {
+    var d = document.createElement("div");
+    d.className = "card";
+    d.innerHTML =
+      '<div class="thumb"><video autoplay muted loop playsinline preload="metadata"></video></div>' +
+      '<div class="meta"><div class="l"></div><div class="r"></div></div>';
+    d.querySelector("video").src = c.src;
+    d.querySelector(".l").textContent = c.l;
+    d.querySelector(".r").textContent = c.r;
+    listEl.appendChild(d);
+  });
+
+  /* ---------- WebGL ---------- */
+  var canvas = document.getElementById("bg");
+  var isMobile = window.innerWidth <= 760;
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var SIDE = isMobile ? 128 : 512;            // 16,384 points on mobile, 262,144 on desktop
+  var COUNT = SIDE * SIDE;
+  var FLUID = 256;                            // fluid sim grid
+
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false });
+  renderer.setPixelRatio(DPR);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.setClearColor(0x000000, 1);
+  var floatOK = !!renderer.extensions.get("EXT_color_buffer_float") || !!renderer.extensions.get("OES_texture_float");
+  var RT_TYPE = floatOK ? THREE.FloatType : THREE.HalfFloatType;
+
+  var camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 1000);
+  var BASE = new THREE.Vector3(-1.17, 0, 6);
+  camera.position.copy(BASE);
+  camera.lookAt(0, 0, 0);
+
+  var group = new THREE.Group();
+  group.position.set(0.343, 0.16, -1);
+  var D2R = Math.PI / 180;
+  group.rotation.set(-28.4 * D2R, 390 * D2R, 4.92 * D2R);
+  group.scale.set(5, 5, 6);
+
+  var scene = new THREE.Scene();
+  scene.add(group);
+
+  /* ---------- helpers ---------- */
+  function makeRT(w, h) {
+    return new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      type: RT_TYPE, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false
+    });
+  }
+  var simScene = new THREE.Scene();
+  var simCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  var quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2));
+  simScene.add(quad);
+  function pass(material, target) {
+    quad.material = material;
+    renderer.setRenderTarget(target);
+    renderer.render(simScene, simCam);
+    renderer.setRenderTarget(null);
+  }
+
+  /* ---------- fluid (cursor interaction) ---------- */
+  var fluidVA = makeRT(FLUID, FLUID), fluidVB = makeRT(FLUID, FLUID);
+  var fluidDA = makeRT(FLUID, FLUID), fluidDB = makeRT(FLUID, FLUID);
+  var VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+
+  var splatUniforms = {
+    tV: { value: null }, tD: { value: null },
+    uMouse: { value: new THREE.Vector2(-1, -1) }, uDelta: { value: new THREE.Vector2() },
+    uRadius: { value: 0.003 }, uAspect: { value: window.innerWidth / window.innerHeight }
+  };
+  var velMat = new THREE.ShaderMaterial({
+    uniforms: splatUniforms, vertexShader: VERT, depthTest: false, depthWrite: false,
+    fragmentShader: [
+      "uniform sampler2D tV; uniform vec2 uMouse; uniform vec2 uDelta; uniform float uRadius; uniform float uAspect; varying vec2 vUv;",
+      "void main(){",
+      "  vec2 v = texture2D(tV, vUv).xy;",
+      "  vec2 adv = texture2D(tV, vUv - v * 0.02).xy * 0.98;",
+      "  vec2 d = vUv - uMouse; d.x *= uAspect;",
+      "  adv += uDelta * exp(-dot(d,d) / uRadius);",
+      "  gl_FragColor = vec4(adv, 0.0, 1.0);",
+      "}"
+    ].join("\n")
+  });
+  var denMat = new THREE.ShaderMaterial({
+    uniforms: splatUniforms, vertexShader: VERT, depthTest: false, depthWrite: false,
+    fragmentShader: [
+      "uniform sampler2D tV; uniform sampler2D tD; uniform vec2 uMouse; uniform float uRadius; uniform float uAspect; varying vec2 vUv;",
+      "void main(){",
+      "  vec2 v = texture2D(tV, vUv).xy;",
+      "  float d0 = texture2D(tD, vUv - v * 0.02).r * 0.97;",
+      "  vec2 d = vUv - uMouse; d.x *= uAspect;",
+      "  d0 += exp(-dot(d,d) / uRadius);",
+      "  gl_FragColor = vec4(min(d0, 1.0), 0.0, 0.0, 1.0);",
+      "}"
+    ].join("\n")
+  });
+
+  var mouse = { x: -1, y: -1, px: -1, py: -1, nx: 0, ny: 0, moved: 0, lastMove: 0 };
+  function onPointer(e) {
+    var x = (e.touches ? e.touches[0].clientX : e.clientX);
+    var y = (e.touches ? e.touches[0].clientY : e.clientY);
+    var now = performance.now();
+    if (mouse.px < 0) { mouse.px = x; mouse.py = y; }
+    mouse.moved = Math.hypot(x - mouse.px, y - mouse.py);
+    mouse.px = mouse.x; mouse.py = mouse.y;
+    mouse.x = x; mouse.y = y;
+    mouse.nx = (x / window.innerWidth) * 2 - 1;
+    mouse.ny = (y / window.innerHeight) * 2 - 1;
+    mouse.lastMove = now;
+  }
+  window.addEventListener("pointermove", onPointer, { passive: true });
+  window.addEventListener("pointerdown", onPointer, { passive: true });
+  window.addEventListener("touchmove", onPointer, { passive: true });
+
+  var prevSplat = { x: 0, y: 0 }, lastSplatMs = 0;
+  function stepFluid(now) {
+    var uvx = mouse.x / window.innerWidth, uvy = 1 - mouse.y / window.innerHeight;
+    var dxPx = mouse.x - mouse.px, dyPx = mouse.y - mouse.py;
+    var len = Math.hypot(dxPx, dyPx);
+    var hasSplat = len > 0.01 && mouse.x >= 0;
+    var radius = Math.min(60, Math.max(0, (len / 5) * 60)) * 0.6 * (isMobile ? 0.8 : 1);
+    splatUniforms.uRadius.value = Math.max(0.0008, radius / 200000);
+    splatUniforms.uMouse.value.set(uvx, uvy);
+    var mult = Math.min(10, Math.max(0, (len / 15) * 10));
+    splatUniforms.uDelta.value.set(hasSplat ? (dxPx / window.innerWidth) * mult * 0.5 : 0,
+                                   hasSplat ? (-dyPx / window.innerHeight) * mult * 0.5 : 0);
+    if (now - lastSplatMs > 50) prevSplat.x = uvx;
+    lastSplatMs = now;
+
+    splatUniforms.tV.value = fluidVA.texture; splatUniforms.tD.value = fluidDA.texture;
+    pass(velMat, fluidVB); var t = fluidVA; fluidVA = fluidVB; fluidVB = t;
+    splatUniforms.tV.value = fluidVA.texture; splatUniforms.tD.value = fluidDA.texture;
+    pass(denMat, fluidDB); t = fluidDA; fluidDA = fluidDB; fluidDB = t;
+    mouse.px = mouse.x; mouse.py = mouse.y;
+  }
+
+  /* ---------- particle positions ---------- */
+  var origin = new Float32Array(COUNT * 4), rnd = new Float32Array(COUNT * 4);
+  var uvAttr = new Float32Array(COUNT * 3), randAttr = new Float32Array(COUNT * 4);
+  for (var i = 0; i < COUNT; i++) {
+    origin[i * 4] = Math.random() * 2 - 1;
+    origin[i * 4 + 1] = Math.random() * 2 - 1;
+    origin[i * 4 + 2] = Math.random() * 2 - 1;
+    origin[i * 4 + 3] = 1;
+    var x = i % SIDE, y = Math.floor(i / SIDE);
+    uvAttr[i * 3] = (x + 0.5) / SIDE;
+    uvAttr[i * 3 + 1] = (y + 0.5) / SIDE;
+    randAttr[i * 4] = Math.random();
+    randAttr[i * 4 + 1] = Math.random();
+    randAttr[i * 4 + 2] = Math.random();
+    randAttr[i * 4 + 3] = Math.random();
+  }
+  var originTex = new THREE.DataTexture(origin, SIDE, SIDE, THREE.RGBAFormat, THREE.FloatType);
+  originTex.minFilter = originTex.magFilter = THREE.NearestFilter;
+  originTex.needsUpdate = true;
+
+  var posA = makeRT(SIDE, SIDE), posB = makeRT(SIDE, SIDE);
+  var posRead = originTex;          // first frame reads the random origin
+  var posWrite = posA, posOther = posB;
+
+  var simUniforms = {
+    tPos: { value: null }, tOrigin: { value: originTex },
+    tVel: { value: null }, tDen: { value: null },
+    time: { value: 0 }, HZ: { value: 1 },
+    uVP: { value: new THREE.Matrix4() }, uModel: { value: new THREE.Matrix4() },
+    uCamRot: { value: new THREE.Matrix3() }
+  };
+  var simMat = new THREE.ShaderMaterial({
+    uniforms: simUniforms, vertexShader: VERT, depthTest: false, depthWrite: false,
+    fragmentShader: [
+      "precision highp float;",
+      "uniform sampler2D tPos; uniform sampler2D tOrigin; uniform sampler2D tVel; uniform sampler2D tDen;",
+      "uniform float time; uniform float HZ; uniform mat4 uVP; uniform mat4 uModel; uniform mat3 uCamRot;",
+      "varying vec2 vUv;",
+      "vec3 pot(vec3 p){",
+      "  return vec3(sin(p.y*3.1+time)+cos(p.z*2.3), sin(p.z*2.7+time*0.7)+cos(p.x*3.3), sin(p.x*2.9+time*0.9)+cos(p.y*2.1));",
+      "}",
+      "vec3 curl(vec3 p){",
+      "  float e = 0.05;",
+      "  vec3 dx = vec3(e,0,0), dy = vec3(0,e,0), dz = vec3(0,0,e);",
+      "  vec3 c = vec3((pot(p+dy).z-pot(p-dy).z)-(pot(p+dz).y-pot(p-dz).y),",
+      "                (pot(p+dz).x-pot(p-dz).x)-(pot(p+dx).z-pot(p-dx).z),",
+      "                (pot(p+dx).y-pot(p-dx).y)-(pot(p+dy).x-pot(p-dy).x));",
+      "  return normalize(c + 1e-6);",
+      "}",
+      "float sdfShape(vec3 p){",
+      "  if (length(p) > 0.8) return length(p) - 0.7;",
+      "  p.z = sqrt(p.z*p.z + 0.0215) - sqrt(0.012);",
+      "  p = vec3(p.z, p.x, p.y);",
+      "  float c = cos(2.0*p.y), s = sin(2.0*p.y);",
+      "  vec3 t = vec3(c*p.x - s*p.z, p.y, s*p.x + c*p.z);",
+      "  float r = length(t.xz) - 0.28;",
+      "  return length(vec2(r, t.y)) - 0.1;",
+      "}",
+      "vec3 sdfNormal(vec3 p){",
+      "  float e = 0.001;",
+      "  return normalize(vec3(",
+      "    sdfShape(p+vec3(e,0,0)) - sdfShape(p-vec3(e,0,0)),",
+      "    sdfShape(p+vec3(0,e,0)) - sdfShape(p-vec3(0,e,0)),",
+      "    sdfShape(p+vec3(0,0,e)) - sdfShape(p-vec3(0,0,e))) + 1e-6);",
+      "}",
+      "void main(){",
+      "  vec3 pos = texture2D(tPos, vUv).xyz;",
+      "  vec3 orig = texture2D(tOrigin, vUv).xyz;",
+      "  if (length(pos) > 0.7) pos /= 2.0;",
+      "  pos += curl(pos*0.1 + time*0.05) * 1.0 * 0.0002 * HZ;",
+      "  vec3 g = sdfNormal(pos);",
+      "  float sd = sdfShape(pos);",
+      "  pos += cross(normalize(pos + 1e-6), g) * 0.0005;",
+      "  pos += -g * sd * 0.5;",
+      "  pos += (orig - pos) * 0.0002 * HZ;",
+      "  vec4 clip = uVP * uModel * vec4(pos, 1.0);",
+      "  vec2 suv = clamp(clip.xy / clip.w * 0.5 + 0.5, 0.0, 1.0);",
+      "  vec2 v = texture2D(tVel, suv).xy;",
+      "  float den = clamp(texture2D(tDen, suv).r, 0.0, 1.0);",
+      "  vec3 flow = uCamRot * vec3(v * 60.0, 0.0);",
+      "  pos += flow * 0.0001 * HZ * 0.4 * den;",
+      "  gl_FragColor = vec4(pos, 1.0);",
+      "}"
+    ].join("\n")
+  });
+
+  /* ---------- matcap (generated soft sphere) ---------- */
+  var mc = document.createElement("canvas");
+  mc.width = mc.height = 64;
+  var mctx = mc.getContext("2d");
+  var mg = mctx.createRadialGradient(24, 22, 2, 32, 32, 32);
+  mg.addColorStop(0, "#ffffff"); mg.addColorStop(0.45, "#9a9a9a"); mg.addColorStop(1, "#1a1a1a");
+  mctx.fillStyle = mg; mctx.fillRect(0, 0, 64, 64);
+  var matcap = new THREE.CanvasTexture(mc);
+
+  /* ---------- points ---------- */
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(uvAttr, 3));
+  geo.setAttribute("random", new THREE.BufferAttribute(randAttr, 4));
+
+  var pointMat = new THREE.ShaderMaterial({
+    uniforms: {
+      tPos: { value: null }, time: { value: 0 }, DPR: { value: DPR }, matcap: { value: matcap }
+    },
+    transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: [
+      "attribute vec4 random;",
+      "uniform sampler2D tPos; uniform float DPR;",
+      "varying vec4 vRand; varying float vScale;",
+      "void main(){",
+      "  vRand = random;",
+      "  vec3 p = texture2D(tPos, position.xy).xyz;",
+      "  p *= mix(1.0, 1.5, pow(random.y, 150.0));",
+      "  vec4 mv = modelViewMatrix * vec4(p, 1.0);",
+      "  float d = -mv.z;",
+      "  vScale = smoothstep(3.0, 15.0, d) * mix(0.5, 1.0, random.z);",
+      "  gl_PointSize = 0.04 * DPR * 2.0 * vScale * (1000.0 / max(d, 0.001));",
+      "  gl_Position = projectionMatrix * mv;",
+      "}"
+    ].join("\n"),
+    fragmentShader: [
+      "uniform float time; uniform sampler2D matcap;",
+      "varying vec4 vRand; varying float vScale;",
+      "void main(){",
+      "  vec2 pc = gl_PointCoord - 0.5;",
+      "  if (dot(pc, pc) > 0.25) discard;",
+      "  if (vScale < 0.1) discard;",
+      "  float base = mix(0.0, 0.2, vRand.x);",
+      "  vec3 col = vec3(base);",
+      "  col = mix(col, vec3(0.6, 0.45, 1.0), pow(vRand.z, 100.0));",
+      "  col *= 0.5 + (0.4 + sin(time*4.0 + vRand.y*20.0)) * pow(vRand.z, 10.0) * 2.5;",
+      "  float a = sin(time + vRand.z*20.0)*0.5 + 1.0;",
+      "  mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));",
+      "  vec2 muv = (R * pc) + 0.5;",
+      "  vec3 m = texture2D(matcap, muv).rgb;",
+      "  col = mix(col, col * m * 2.0, 0.8);",
+      "  gl_FragColor = vec4(col, 1.0);",
+      "}"
+    ].join("\n")
+  });
+  var points = new THREE.Points(geo, pointMat);
+  points.frustumCulled = false;
+  group.add(points);
+
+  /* ---------- loop ---------- */
+  var t0 = performance.now(), gaze = new THREE.Vector3().copy(BASE);
+  var lookTarget = new THREE.Vector3(0, 0, 0);
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var time = (now - t0) / 1000;
+
+    stepFluid(now);
+
+    camera.updateMatrixWorld();
+    group.updateMatrixWorld();
+    simUniforms.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    simUniforms.uModel.value.copy(group.matrixWorld);
+    simUniforms.uCamRot.value.setFromMatrix4(camera.matrixWorld);
+    simUniforms.tVel.value = fluidVA.texture;
+    simUniforms.tDen.value = fluidDA.texture;
+    simUniforms.time.value = time;
+    simUniforms.HZ.value = 1;
+
+    // particle simulation: read the previous state, write the next
+    simUniforms.tPos.value = posRead;
+    quad.material = simMat;
+    renderer.setRenderTarget(posWrite);
+    renderer.render(simScene, simCam);
+    renderer.setRenderTarget(null);
+    posRead = posWrite.texture;
+    var tmp = posWrite; posWrite = posOther; posOther = tmp;
+
+    // camera gaze: drift toward the cursor, always looking at the form
+    var tx = BASE.x + mouse.nx * -1;
+    var ty = BASE.y + mouse.ny * 2;
+    gaze.x += (tx - gaze.x) * 0.05;
+    gaze.y += (ty - gaze.y) * 0.05;
+    gaze.z = BASE.z;
+    camera.position.copy(gaze);
+    camera.lookAt(lookTarget);
+
+    pointMat.uniforms.tPos.value = posRead;
+    pointMat.uniforms.time.value = time;
+    renderer.render(scene, camera);
+  }
+
+  function onResize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    splatUniforms.uAspect.value = w / h;
+  }
+  window.addEventListener("resize", onResize);
+
+  if (renderer.getContext().isContextLost && renderer.getContext().isContextLost()) {
+    console.warn("WebGL context lost at start");
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
