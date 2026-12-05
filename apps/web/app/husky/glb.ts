@@ -1,30 +1,26 @@
 "use client";
-/* Violet's husky, rendered from the real GLB with three.js.
+/* Violet's husky, rendered from a GLB with three.js.
 
-   RIG: the GLB has no skeleton, so Violet is "rigged" with a region-based vertex shader. Each vertex
-   is weighted by where it sits on the body (measured from the model's silhouette):
-     head   = low Z (the nose side) above the neck   -> nods around the neck
-     tail   = high Z, upper body                     -> a wave that travels root to tip
-     chest  = upper body                             -> breathes
-     legs   = below the belly                        -> small step cycle
-     bow    = whole body, weighted by height         -> play bow: chest drops, rear lifts
-   Nothing is baked: every frame the shader moves the real mesh, so the motion follows the body.
+   TWO MODES OF MOTION
+   1. Rigged GLB (preferred): if the GLB contains animation clips (idle, play, walk, bark), the husky plays
+      them with smooth crossfades. Export a rigged husky from Blender or a CC0 animal pack to get this.
+   2. Static GLB (fallback, the current file): a photogrammetry scan with no skeleton. Motion is rigid and
+      smooth on the whole body: a soft bob, a slight sway, a forward dip for play moments. No mesh warping,
+      because per-vertex warping on a scan causes shearing and shaking.
 
-   MOTION: movement is eased and event-driven, not a constant sine. A "play" is a short routine
-   (ease into a play bow, a small hop, a bright tail wave, ease back to standing). Plays happen when
-   the husky is tapped, when the mood is happy, and now and then on their own. */
+   A soft ground shadow sits under the husky so it looks placed on the page, not floating. */
 
 export type HuskyMode = "pup" | "big";
 export type HuskyMood = "idle" | "happy" | "thinking" | "sad" | "talk";
 export const MODEL_URL = "/models/husky-dog.glb";
 
-/* Shared rig uniforms; every husky on the page reads the same values. */
+/* Shared rig uniforms. Only a tiny breath is applied to the mesh now. */
 export const RIG = {
   uTime: { value: 0 },
   uNod: { value: 0 },
-  uWag: { value: 0.25 },
+  uWag: { value: 0 },
   uBreath: { value: 1 },
-  uStep: { value: 1.6 },
+  uStep: { value: 0 },
   uBow: { value: 0 },
 };
 
@@ -33,8 +29,7 @@ uniform float uTime; uniform float uNod; uniform float uWag; uniform float uBrea
 `;
 const RIG_BODY = `
 {
-  // Only a tiny chest breath. Warping the mesh per-vertex caused shear and shaking, so the body
-  // movement is now rigid and smooth, driven from the scene graph in mountHusky.
+  // A tiny chest breath only. Per-vertex warping made scans shake, so all other motion is rigid.
   float wBody = smoothstep(-0.25, 0.05, transformed.y);
   float br = sin(uTime * 1.6) * uBreath;
   transformed.x *= 1.0 + br * 0.012 * wBody;
@@ -52,15 +47,14 @@ export function rigMaterials(model: import("three").Object3D) {
   });
 }
 
-/* Play routine envelope: 0 standing, 1 full play bow. Eases in, holds, eases out. */
+/* Play moment envelope: 0 standing, 1 full play. Eases in, holds, eases out. */
 const PLAY_LEN = 2.6;
 const smooth01 = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 export function playEnv(t: number): number {
   return smooth01(t / 0.5) * (1 - smooth01((t - 1.9) / 0.7));
 }
 
-/* Idle life for scenes that don't run the full husky loop (the landing page).
-   Breathing and a slow head turn all the time, plus a play bow about every 11 seconds. */
+/* Landing page: the breath is the only mesh motion, and a slow rigid bob comes from Landing's own transform. */
 export function updateRigIdle(now: number) {
   RIG.uTime.value = now / 1000;
   RIG.uNod.value = 0;
@@ -79,24 +73,24 @@ function patchRig(m: import("three").Material) {
       .replace("#include <common>", "#include <common>\n" + RIG_HEAD)
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n" + RIG_BODY);
   };
-  mat.customProgramCacheKey = () => "violet-husky-rig-v2";
+  mat.customProgramCacheKey = () => "violet-husky-rig-v3";
   mat.needsUpdate = true;
 }
 
-const MOOD: Record<HuskyMood, { bob: number; speed: number; spin: number; pitch: number; roll: number; scale: number; nod: number; wag: number; step: number; rim: number }> = {
-  idle:     { bob: 0.020, speed: 1.2, spin: 0.25, pitch: 0.00,  roll: 0.05,  scale: 1.00, nod: 0.03, wag: 0.25, step: 1.6, rim: 0xb79cff },
-  happy:    { bob: 0.040, speed: 2.2, spin: 0.45, pitch: 0.00,  roll: 0.10,  scale: 1.03, nod: 0.00, wag: 0.60, step: 4.0, rim: 0xffc98a },
-  thinking: { bob: 0.012, speed: 1.0, spin: 0.15, pitch: 0.05,  roll: 0.22,  scale: 1.00, nod: 0.05, wag: 0.10, step: 0.6, rim: 0x9fc4ff },
-  sad:      { bob: 0.010, speed: 0.9, spin: 0.05, pitch: -0.16, roll: -0.04, scale: 0.96, nod: 0.20, wag: 0.05, step: 0.5, rim: 0x6f7fc8 },
-  talk:     { bob: 0.018, speed: 2.6, spin: 0.20, pitch: 0.04,  roll: 0.00,  scale: 1.02, nod: 0.06, wag: 0.30, step: 2.0, rim: 0xd9c8ff },
+const MOOD: Record<HuskyMood, { bob: number; speed: number; spin: number; pitch: number; roll: number; scale: number; rim: number }> = {
+  idle:     { bob: 0.020, speed: 1.2, spin: 0.25, pitch: 0.00,  roll: 0.05,  scale: 1.00, rim: 0xb79cff },
+  happy:    { bob: 0.040, speed: 2.2, spin: 0.45, pitch: 0.00,  roll: 0.10,  scale: 1.03, rim: 0xffc98a },
+  thinking: { bob: 0.012, speed: 1.0, spin: 0.15, pitch: 0.05,  roll: 0.22,  scale: 1.00, rim: 0x9fc4ff },
+  sad:      { bob: 0.010, speed: 0.9, spin: 0.05, pitch: -0.16, roll: -0.04, scale: 0.96, rim: 0x6f7fc8 },
+  talk:     { bob: 0.018, speed: 2.6, spin: 0.20, pitch: 0.04,  roll: 0.00,  scale: 1.02, rim: 0xd9c8ff },
 };
 const PUP_SCALE = 0.62;
 
 export type HuskyCtl = {
   set: (mode: HuskyMode, mood: HuskyMood) => void;
   look: (x: number, y: number) => void;   // -1..1 each axis
-  poke: () => void;                       // tap: a small hop and a play bow
-  play: () => void;                       // start a play moment (bow, hop, tail wave)
+  poke: () => void;                       // tap: a small hop and a play moment
+  play: () => void;                       // start a play moment
   bark: () => void;                       // one head dip in time with a bark
   spin: () => void;                       // double tap: full turn
   resize: (w: number, h: number, dpr: number) => void;
@@ -104,7 +98,7 @@ export type HuskyCtl = {
 };
 
 type THREE_T = typeof import("three");
-type Base = { THREE: THREE_T; model: import("three").Object3D; offset: import("three").Vector3; height: number };
+type Base = { THREE: THREE_T; model: import("three").Object3D; offset: import("three").Vector3; height: number; animations: import("three").AnimationClip[] };
 
 let base: Promise<Base> | null = null;
 function loadBase(): Promise<Base> {
@@ -131,18 +125,36 @@ function loadBase(): Promise<Base> {
     const box = new THREE.Box3().setFromObject(model);
     const offset = box.getCenter(new THREE.Vector3()).negate();
     const height = box.getSize(new THREE.Vector3()).y || 1;
-    return { THREE, model, offset, height };
+    return { THREE, model, offset, height, animations: gltf.animations ?? [] };
   })();
   base = p;
   p.catch(() => { base = null; });   // allow a retry after a failed download
   return p;
 }
 
+/* A soft radial shadow, drawn once on a canvas. */
+function shadowTexture(THREE: THREE_T) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  if (g) {
+    const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, "rgba(0,0,0,0.9)");
+    grad.addColorStop(0.5, "rgba(0,0,0,0.35)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+const findClip = (clips: import("three").AnimationClip[], re: RegExp) => clips.find((c) => re.test(c.name));
+
 export async function mountHusky(
   canvas: HTMLCanvasElement,
   o: { mode: HuskyMode; mood: HuskyMood; reduce?: boolean; snapshot?: boolean },
 ): Promise<HuskyCtl> {
-  const { THREE, model, offset, height } = await loadBase();
+  const { THREE, model, offset, height, animations } = await loadBase();
   const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
 
   const renderer = new THREE.WebGLRenderer({
@@ -166,22 +178,51 @@ export async function mountHusky(
 
   const place = new THREE.Group();
   const spin = new THREE.Group();
-  const body = model.clone(true);
+  // Rigged models need a skinned clone so the animation drives the right bones.
+  const body = animations.length
+    ? (await import("three/examples/jsm/utils/SkeletonUtils.js")).clone(model)
+    : model.clone(true);
   body.position.copy(offset);
   spin.add(body);
   place.add(spin);
   scene.add(place);
+
+  /* Ground shadow: lives in the scene, not the bobbing group, so it stays on the floor. */
+  const shadowTex = shadowTexture(THREE);
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.6 });
+  const shadowGeo = new THREE.PlaneGeometry(height * 1.25, height * 0.85);
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  scene.add(shadow);
+
+  /* Animation mixer, only when the GLB has clips. */
+  const mixer = animations.length ? new THREE.AnimationMixer(body) : null;
+  const clip = (re: RegExp) => {
+    const c = findClip(animations, re);
+    return mixer && c ? mixer.clipAction(c) : null;
+  };
+  const idleA = clip(/idle/i) ?? (mixer && animations[0] ? mixer.clipAction(animations[0]) : null);
+  const playA = clip(/play|bow|jump|dance|attack/i);
+  let current: import("three").AnimationAction | null = null;
+  const fadeTo = (a: import("three").AnimationAction | null) => {
+    if (!a || a === current) return;
+    a.reset().setEffectiveWeight(1).fadeIn(0.35).play();
+    if (current) current.fadeOut(0.35);
+    current = a;
+  };
+  if (idleA) fadeTo(idleA);
 
   let tMode: HuskyMode = o.mode;
   let tMood: HuskyMood = o.mood;
   const rimTarget = new THREE.Color(MOOD[tMood].rim);
   const modeScale = (m: HuskyMode) => (m === "pup" ? PUP_SCALE : 1);
   const m0 = MOOD[tMood];
-  const cur = { bob: m0.bob, speed: m0.speed, spin: m0.spin, pitch: m0.pitch, roll: m0.roll, scale: m0.scale * modeScale(tMode), nod: m0.nod, wag: m0.wag, step: m0.step };
+  const cur = { bob: m0.bob, speed: m0.speed, spin: m0.spin, pitch: m0.pitch, roll: m0.roll, scale: m0.scale * modeScale(tMode) };
   let ang = 0, time = 0, lookX = 0, lookY = 0, lx = 0, ly = 0;
   let pokeT = 1, spinT = 1, barkT = 1;
   let playT = PLAY_LEN;                          // >= PLAY_LEN means no play running
-  let autoT = 6 + Math.random() * 6;             // seconds until the next unprompted play moment
+  let wasPlaying = false;
+  let autoT = 6 + Math.random() * 6;
 
   let w = canvas.clientWidth || canvas.width || 240, h = canvas.clientHeight || canvas.height || 240, dpr = 1;
   const applySize = () => {
@@ -201,20 +242,26 @@ export async function mountHusky(
     cur.pitch += (t.pitch - cur.pitch) * k;
     cur.roll += (t.roll - cur.roll) * k;
     cur.scale += (t.scale * modeScale(tMode) - cur.scale) * k;
-    cur.nod += (t.nod - cur.nod) * k;
-    cur.wag += (t.wag - cur.wag) * k;
-    cur.step += (t.step - cur.step) * k;
     rim.color.lerp(rimTarget, k);
 
-    // Unprompted play: happy mood plays often, other moods now and then.
+    // Unprompted play moments.
     autoT -= dt;
     if (autoT <= 0) {
       if (tMood === "happy" || Math.random() < 0.5) playT = 0;
       autoT = 8 + Math.random() * 12;
     }
     if (playT < PLAY_LEN) playT = Math.min(PLAY_LEN, playT + dt);
-    const env = playEnv(playT);                                   // 0..1 play bow amount
-    const hop = Math.sin(smooth01((playT - 0.25) / 1.2) * Math.PI) * 0.05;
+    const playing = playT < PLAY_LEN;
+    if (playing !== wasPlaying) {
+      wasPlaying = playing;
+      if (mixer) fadeTo(playing && playA ? playA : idleA);
+    }
+    if (mixer) mixer.update(dt);
+
+    const env = playEnv(playT);
+    // With real clips the animation does the play; the rigid bow is only the fallback for static models.
+    const rigidBow = mixer && playA ? 0 : env;
+    const hop = mixer && playA ? 0 : Math.sin(smooth01((playT - 0.25) / 1.2) * Math.PI) * 0.05;
 
     let pokeHop = 0, extra = 0, bark = 0;
     if (pokeT < 1) { pokeT = Math.min(1, pokeT + dt / 0.9); pokeHop = Math.sin(pokeT * Math.PI) * 0.10; }
@@ -226,11 +273,16 @@ export async function mountHusky(
     ly += (lookY - ly) * k;
     time += dt;
 
-    // Rigid body motion only: a soft bob, a slight sway, a forward dip for the play bow, and a small bark nudge.
     place.position.y = (Math.sin(time * cur.speed) * cur.bob + pokeHop + hop) * VH;
     place.scale.setScalar(fit * cur.scale);
-    place.rotation.set(cur.pitch + env * 0.2 + bark * 0.6, 0, cur.roll + Math.sin(time * 0.5) * 0.015);
+    place.rotation.set(cur.pitch + rigidBow * 0.2 + bark * 0.6, 0, cur.roll + Math.sin(time * 0.5) * 0.015);
     spin.rotation.set(ly * 0.12, ang + extra + lx * 0.5, 0);
+
+    // Shadow stays on the floor and shrinks slightly while the husky hops.
+    const s = fit * cur.scale;
+    shadow.scale.setScalar(s);
+    shadow.position.set(0, -(height / 2) * s - 0.002, 0);
+    shadowMat.opacity = 0.6 - Math.min(0.25, Math.abs(place.position.y) / VH * 2);
 
     RIG.uTime.value = performance.now() / 1000;
     RIG.uNod.value = 0;
@@ -271,6 +323,8 @@ export async function mountHusky(
       cancelAnimationFrame(raf);
       io.disconnect();
       canvas.removeEventListener("webglcontextlost", onLost);
+      mixer?.stopAllAction();
+      shadowGeo.dispose(); shadowMat.dispose(); shadowTex.dispose();
       pmrem.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

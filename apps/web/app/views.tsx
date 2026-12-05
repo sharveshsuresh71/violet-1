@@ -496,3 +496,78 @@ export function Settings({ ws, onCreated, theme, setTheme }: P & { onCreated: ()
     </>
   );
 }
+
+/* ───────────────────────── Contacts ───────────────────────── */
+type ContactT = { id: string; name: string; email: string | null; phone: string | null; notes: string | null; lead_status: string | null };
+const LEADS = [["", "No status"], ["new", "New"], ["qualified", "Qualified"], ["follow_up", "Follow up"], ["won", "Won"], ["lost", "Lost"]] as const;
+type ContactForm = { name: string; email: string; phone: string; lead_status: string };
+const EMPTY_FORM: ContactForm = { name: "", email: "", phone: "", lead_status: "" };
+
+export function Contacts({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<ContactT[]>("/contacts", ws);
+  const [q, setQ] = useState("");
+  const [form, setForm] = useState<ContactForm>(EMPTY_FORM);
+  const [editing, setEditing] = useState<string | null>(null);
+  const run = async (f: () => Promise<unknown>, ok?: string) => {
+    try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); }
+  };
+  const payload = (f: ContactForm) => ({
+    name: f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, lead_status: f.lead_status || null,
+  });
+  const needle = q.trim().toLowerCase();
+  const shown = (data ?? []).filter((c) => !needle || [c.name, c.email ?? "", c.phone ?? ""].some((v) => v.toLowerCase().includes(needle)));
+  const startEdit = (c: ContactT) => { setEditing(c.id); setForm({ name: c.name, email: c.email ?? "", phone: c.phone ?? "", lead_status: c.lead_status ?? "" }); };
+  const reset = () => { setEditing(null); setForm(EMPTY_FORM); };
+
+  return (
+    <>
+      <PageHead title="Contacts" sub="People and leads you work with. Violet can look them up when you ask.">
+        <input aria-label="Search contacts" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+      </PageHead>
+      <div className="stack">
+        <form className="quick" onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (!form.name.trim()) return;
+          const body = payload(form);
+          void run(async () => {
+            if (editing) await api(`/contacts/${editing}`, { method: "PATCH", body, workspaceId: ws.id });
+            else await api("/contacts", { body, workspaceId: ws.id });
+            reset();
+          }, editing ? "Contact updated" : "Contact added");
+        }}>
+          <input aria-label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" />
+          <input aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email (optional)" />
+          <input aria-label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone (optional)" />
+          <select aria-label="Lead status" value={form.lead_status} onChange={(e) => setForm({ ...form, lead_status: e.target.value })}>
+            {LEADS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <button className="btn" disabled={!form.name.trim()}><Icon name="plus" />{editing ? "Save contact" : "Add contact"}</button>
+          {editing && <button type="button" className="btn quiet" onClick={reset}>Cancel</button>}
+        </form>
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={56} n={3} />}
+        {shown.map((c) => (
+          <div className="item" key={c.id}>
+            <div className="grow">
+              <button className="btn quiet sm" style={{ justifyContent: "flex-start", padding: 0 }} onClick={() => startEdit(c)} aria-label={`Edit ${c.name}`}>
+                <span className="t">{c.name}</span>
+              </button>
+              <div className="muted small">{[c.email, c.phone].filter(Boolean).join(" · ") || "No contact details"}</div>
+            </div>
+            {c.lead_status && <span className="due">{LEADS.find(([k]) => k === c.lead_status)?.[1] ?? c.lead_status}</span>}
+            <span className="actions">
+              <button className="btn quiet danger sm icon" aria-label={`Delete ${c.name}`}
+                onClick={() => run(async () => { await api(`/contacts/${c.id}`, { method: "DELETE", workspaceId: ws.id }); if (editing === c.id) reset(); }, "Contact deleted")}>
+                <Icon name="trash" />
+              </button>
+            </span>
+          </div>
+        ))}
+        {data && shown.length === 0 && (
+          <Empty icon="users" title={needle ? "No matches" : "No contacts yet"}>{needle ? "Try a different search." : "Add someone above to get started."}</Empty>
+        )}
+      </div>
+    </>
+  );
+}

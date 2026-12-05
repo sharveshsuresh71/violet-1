@@ -1,15 +1,20 @@
-# Husky motion (0.3.2)
+# Husky 3D and motion (0.4.0)
 
-## What changed
-- Removed per-vertex warping of the mesh (head nod, tail wag, leg jitter, bow). That warping caused the shearing and shaking.
-- Body movement is now rigid and smooth, applied to the whole model: a soft bob, a slight sway, a gentle forward dip for play moments, and a small nudge on bark.
-- The only vertex motion left is a tiny chest breath.
-- Play moments (tap, happy mood, now and then) use eased rigid motion with a small hop.
-- Calmer mood speeds and a gentler spin in happy mood.
+## Current model
+public/models/husky-dog.glb is a photogrammetry scan (grab3d, CC0): one static mesh, no skeleton, no animation clips. The husky uses gentle rigid motion with a soft ground shadow. It will never look like a real animal walking or playing.
 
-## Limits
-- The GLB has no skeleton, so a true head turn or tail wag needs a rigged model. Export a rigged husky from Blender (armature, walk, play, bark clips) and load it with three.js AnimationMixer for the best result.
-- Reduced-motion users see the husky in its rest pose.
+## To get a real animated husky
+Use a rigged GLB (a skeleton with animation clips). Options:
+- Export a husky with an armature from Blender, adding Idle, Play (bow), Walk and Bark actions.
+- Download a CC0 animated dog or animal pack that includes a husky-like dog, then rename it to husky-dog.glb.
 
-## Check
-    cd apps/web && npm ci && npm run typecheck && npm run build
+Name the clips so the code can find them:
+- contains "idle" → standing idle (required; otherwise the first clip is used)
+- contains "play", "bow", "jump", "dance" or "attack" → play moment
+- contains "walk" → (reserved, not yet used)
+
+Then replace public/models/husky-dog.glb and run npm run build. The code switches to clip playback automatically and uses the rigid fallback only when no clips exist.
+
+## Notes
+- The scan is about 12.5 MB and 800k triangles. On phones, a lighter rigged model (about 20–50k triangles) loads faster and runs smoother.
+- Reduced-motion users see the husky frozen in its rest pose.

@@ -5,13 +5,14 @@ import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
-import { Assistant, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
+import { Assistant, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
 const MAIN: NavItem[] = [
   { id: "overview", label: "Home", icon: "home" },
   { id: "assistant", label: "Assistant", icon: "chat" },
   { id: "tasks", label: "Tasks", icon: "check" },
+  { id: "contacts", label: "Contacts", icon: "users" },
   { id: "memory", label: "Memory", icon: "brain", personal: true },
   { id: "knowledge", label: "Business knowledge", icon: "book", biz: true },
   { id: "voice", label: "Voice", icon: "mic" },
@@ -19,7 +20,7 @@ const MAIN: NavItem[] = [
   { id: "settings", label: "Settings", icon: "gear" },
 ];
 const SOON: { label: string; icon: IconName }[] = [
-  { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, { label: "Contacts", icon: "users" },
+  { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, 
   { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" }, { label: "Analytics", icon: "chart" },
 ];
 
@@ -282,6 +283,7 @@ export default function Home() {
             {view === "voice" && <Voice key={ws.id} {...common} />}
             {view === "memory" && ws.kind === "personal" && <Memory key={ws.id} {...common} />}
             {view === "tasks" && <Tasks key={ws.id} {...common} />}
+            {view === "contacts" && <Contacts key={ws.id} {...common} />}
             {view === "knowledge" && ws.kind === "business" && <Knowledge key={ws.id} {...common} />}
             {view === "trust" && <Trust key={ws.id} {...common} />}
             {view === "settings" && <Settings key={ws.id} {...common} onCreated={load} theme={theme} setTheme={setTheme} />}
