@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
@@ -24,6 +24,9 @@ const SOON: { label: string; icon: IconName }[] = [
   { label: "Calls", icon: "phone" }, { label: "Calendar", icon: "calendar" }, 
   { label: "Automations", icon: "bolt" }, { label: "Agents", icon: "spark" },
 ];
+
+/* Studio backdrops: one flat pastel per section, from the Blendy palette (lilac, mint, butter, pink, sky, peach). */
+const SX_BG = ["#C2B0DC", "#B4D58A", "#F3DA8A", "#F2AFC0", "#BFD9F2", "#F5C9A8"];
 
 type Theme = "light" | "dark" | "system";
 function useTheme() {
@@ -245,6 +248,12 @@ export default function Home() {
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
 
   const current = items.find((n) => n.id === view) ?? items[0];
+  const sxIdx = Math.max(0, items.findIndex((n) => n.id === view));
+  const sxStep = (d: number) => { if (items.length) go(items[(sxIdx + d + items.length) % items.length].id); };
+  useEffect(() => {
+    if (studio) document.documentElement.style.setProperty("--sx-bg", SX_BG[sxIdx % SX_BG.length]);
+    else document.documentElement.style.removeProperty("--sx-bg");
+  }, [studio, sxIdx]);
   const common = { ws };
   const tab = (n: NavItem) => (
     <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}><Icon name={n.icon} />{n.label.split(" ")[0]}</button>
@@ -252,7 +261,7 @@ export default function Home() {
 
   return (
     <ToastProvider>
-      <div className="shell">
+      <div className={studio ? "shell studio-on" : "shell"} style={studio ? ({ "--sx-bg": SX_BG[sxIdx % SX_BG.length] } as CSSProperties) : undefined}>
         <nav className="rail" aria-label="Main">
           <div className="brand"><HuskyAvatar mode={mode} size={30} />Violet</div>
           <div className="ws-switch">
@@ -278,6 +287,24 @@ export default function Home() {
             </div>
           </div>
         </nav>
+
+        {studio && (
+          <>
+            <div className="sx-word" aria-hidden="true">{current.label}</div>
+            <header className="sx-top">
+              <div className="sx-logo">Violet</div>
+              <nav className="sx-tabs" aria-label="Sections">
+                {items.map((n) => (
+                  <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>{n.label}</button>
+                ))}
+              </nav>
+              <button className="sx-out" onClick={() => void logout()}>Log out</button>
+            </header>
+            <button className="sx-arrow l" aria-label="Previous section" onClick={() => sxStep(-1)}>←</button>
+            <button className="sx-arrow r" aria-label="Next section" onClick={() => sxStep(1)}>→</button>
+            <div className="sx-next">{items[(sxIdx + 1) % items.length]?.label.toUpperCase()}</div>
+          </>
+        )}
 
         <div className="stage">
           <div className="topbar">

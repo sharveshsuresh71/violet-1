@@ -405,22 +405,50 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .shell::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; background: radial-gradient(120% 80% at 50% 0%, rgba(255,255,255,.06), transparent 60%); }
 @media (prefers-reduced-motion: reduce) { .shake, .confetti i { animation: none !important; } }
 
-/* ───────── Studio UI: a second look for Violet, inspired by the AXON layout (black, monospace, thin lines) ───────── */
+/* ───────── Studio UI: Blendy-style slider shell (flat pastel backdrop, huge section word, thin controls) ───────── */
 :root[data-ui="studio"] {
-  --bg: #000000; --surface: #0a0a0a; --surface-2: #111111; --ink: #e6e6e6; --muted: #8a8a8a;
-  --line: #2a2a2a; --line-strong: #3a3a3a;
-  --violet: #aa88ff; --violet-hover: #bfa6ff; --violet-ink: #aa88ff; --violet-soft: #1c1c1c; --on-violet: #000000;
-  --shadow: none; --shadow-pop: none; --r-sm: 2px; --r-md: 2px; --r-lg: 2px;
-  --font-ui: "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
-  --font-display: "SF Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
-  color-scheme: dark;
+  --bg: var(--sx-bg, #C2B0DC); --surface: #ffffff; --surface-2: #faf8ff; --ink: #1a1530; --muted: #5b5470;
+  --line: rgba(26, 21, 48, 0.14); --line-strong: rgba(26, 21, 48, 0.28);
+  --violet: #4a22c9; --violet-hover: #3b1aa8; --violet-ink: #4a22c9; --violet-soft: #ece6ff; --on-violet: #ffffff;
+  --shadow: 0 1px 2px rgba(0,0,0,0.05), 0 12px 32px -14px rgba(40, 20, 90, 0.28);
+  --shadow-pop: 0 24px 64px -16px rgba(30, 10, 80, 0.35);
+  --r-sm: 12px; --r-md: 16px; --r-lg: 22px;
+  --font-ui: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Geist Variable", system-ui, sans-serif;
+  color-scheme: light;
 }
-:root[data-ui="studio"] body { font-family: var(--font-ui); font-size: 13px; letter-spacing: .02em; }
-:root[data-ui="studio"] h1, :root[data-ui="studio"] h2, :root[data-ui="studio"] h3 { font-family: var(--font-ui); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
-:root[data-ui="studio"] .nav button { text-transform: uppercase; font-size: 12px; letter-spacing: .03em; height: 34px; border-radius: 2px; }
-:root[data-ui="studio"] .nav button[aria-current="page"] { background: #e6e6e6; color: #000000; }
-:root[data-ui="studio"] .btn, :root[data-ui="studio"] input, :root[data-ui="studio"] select, :root[data-ui="studio"] textarea { border-radius: 2px; font-family: var(--font-ui); }
-:root[data-ui="studio"] .item, :root[data-ui="studio"] .card, :root[data-ui="studio"] .panel, :root[data-ui="studio"] .stat { border-radius: 2px; box-shadow: none; }
+:root[data-ui="studio"] body { background: var(--sx-bg, #C2B0DC); color: var(--ink); touch-action: pan-y; text-shadow: 0 1px 6px rgba(90, 70, 40, 0.18); }
+:root[data-ui="studio"] .studio-on { min-height: 100dvh; background: var(--sx-bg, #C2B0DC); transition: background-color .9s cubic-bezier(.22,.8,.3,1); }
+:root[data-ui="studio"] .studio-on .rail, :root[data-ui="studio"] .studio-on .topbar { display: none; }
+:root[data-ui="studio"] .studio-on .stage { position: relative; z-index: 1; min-height: 100dvh; background: transparent; }
+:root[data-ui="studio"] .studio-on .page { padding: 110px 28px 120px; max-width: 1040px; margin: 0 auto; animation: sx-in .9s cubic-bezier(.22,.8,.3,1) both; }
+@keyframes sx-in { from { opacity: 0; transform: translateX(70px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+:root[data-ui="studio"] .studio-on .page > * { background: rgba(255,255,255,0.92); border-radius: 22px; }
+
+:root[data-ui="studio"] .sx-word {
+  position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 0; pointer-events: none;
+  font: 700 clamp(72px, 17vw, 300px)/1 var(--font-display); letter-spacing: -0.035em; color: #ffffff; white-space: nowrap;
+  text-shadow: none; user-select: none; animation: sx-word .9s cubic-bezier(.22,.8,.3,1) both;
+}
+@keyframes sx-word { from { opacity: 0; transform: translate(calc(-50% + 40vw), -50%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+:root[data-ui="studio"] .sx-top { position: fixed; top: 0; left: 0; right: 0; height: 64px; display: flex; align-items: center; gap: 24px; padding: 0 28px; z-index: 5; color: #fff; }
+:root[data-ui="studio"] .sx-logo { font: 800 22px/1 var(--font-display); letter-spacing: -0.02em; color: #fff; }
+:root[data-ui="studio"] .sx-tabs { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; }
+:root[data-ui="studio"] .sx-tabs button { background: none; border: 0; color: #fff; font: 500 14px var(--font-ui); padding: 6px 0; cursor: pointer; border-bottom: 2px solid transparent; border-radius: 0; }
+:root[data-ui="studio"] .sx-tabs button[aria-current="page"] { border-bottom-color: #fff; }
+:root[data-ui="studio"] .sx-out { margin-left: auto; background: none; border: 0; color: #fff; font: 500 14px var(--font-ui); cursor: pointer; }
+:root[data-ui="studio"] .sx-arrow { position: fixed; bottom: 28px; width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.9); background: transparent; color: #fff; font-size: 20px; cursor: pointer; z-index: 5; line-height: 1; }
+:root[data-ui="studio"] .sx-arrow.l { left: 28px; }
+:root[data-ui="studio"] .sx-arrow.r { right: 28px; }
+:root[data-ui="studio"] .sx-arrow:hover { background: rgba(255,255,255,0.18); }
+:root[data-ui="studio"] .sx-next { position: fixed; bottom: 42px; left: 50%; transform: translateX(-50%); z-index: 5; color: #fff; font: 600 12px var(--font-ui); letter-spacing: 0.2em; pointer-events: none; }
+@media (max-width: 760px) {
+  :root[data-ui="studio"] .studio-on .page { padding: 84px 16px 110px; }
+  :root[data-ui="studio"] .sx-tabs { display: none; }
+  :root[data-ui="studio"] .sx-word { top: 38%; font-size: 26vw; }
+  :root[data-ui="studio"] .sx-arrow { bottom: 84px; width: 44px; height: 44px; }
+  :root[data-ui="studio"] .sx-next { bottom: 100px; }
+}
 
 /* Analytics */
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
