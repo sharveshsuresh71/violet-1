@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
 import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
@@ -27,8 +27,6 @@ const SOON: { label: string; icon: IconName }[] = [
 ];
 
 /* Studio backdrops: one flat pastel per section, from the Blendy palette (lilac, mint, butter, pink, sky, peach). */
-const SX_BG = ["#C2B0DC", "#B4D58A", "#F3DA8A", "#F2AFC0", "#BFD9F2", "#F5C9A8"];
-
 type Theme = "light" | "dark" | "system";
 function useTheme() {
   const [theme, setThemeState] = useState<Theme>("system");
@@ -199,12 +197,6 @@ export default function Home() {
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
-  const [studio, setStudio] = useState(true);
-  useEffect(() => { try { setStudio(localStorage.getItem("violet-ui") !== "classic"); } catch { /* storage blocked */ } }, []);
-  useEffect(() => {
-    document.documentElement.dataset.ui = studio ? "studio" : "";
-    try { localStorage.setItem("violet-ui", studio ? "studio" : "classic"); } catch { /* storage blocked */ }
-  }, [studio]);
   const [snd, setSnd] = useState(true);
   useEffect(() => { loadSound(); setSnd(soundOn()); }, []);
 
@@ -244,12 +236,6 @@ export default function Home() {
     { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
   ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
 
-  const sxIdx = Math.max(0, items.findIndex((n) => n.id === view));
-  const sxStep = (d: number) => { if (items.length) go(items[(sxIdx + d + items.length) % items.length].id); };
-  useEffect(() => {
-    if (studio) document.documentElement.style.setProperty("--sx-bg", SX_BG[sxIdx % SX_BG.length]);
-    else document.documentElement.style.removeProperty("--sx-bg");
-  }, [studio, sxIdx]);
   if (me === undefined) return <Splash />;
   if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
@@ -262,7 +248,7 @@ export default function Home() {
 
   return (
     <ToastProvider>
-      <div className={studio ? "shell studio-on" : "shell"} style={studio ? ({ "--sx-bg": SX_BG[sxIdx % SX_BG.length] } as CSSProperties) : undefined}>
+      <div className="shell">
         <nav className="rail" aria-label="Main">
           <div className="brand"><HuskyAvatar mode={mode} size={30} />Violet</div>
           <div className="ws-switch">
@@ -279,7 +265,6 @@ export default function Home() {
             {SOON.map((s) => <button key={s.label} className="soon" aria-disabled="true" tabIndex={-1}><Icon name={s.icon} />{s.label}</button>)}
           </div>
           <div className="rail-foot">
-            <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setStudio(!studio)}><Icon name="spark" />{studio ? "Classic UI" : "Blendy UI"}</button>
             <button className="btn quiet" style={{ justifyContent: "flex-start" }} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} />{theme === "dark" ? "Light theme" : "Dark theme"}</button>
             <div className="me">
               <span className="avatar" aria-hidden="true">{me.display_name.slice(0, 1).toUpperCase()}</span>
@@ -288,26 +273,6 @@ export default function Home() {
             </div>
           </div>
         </nav>
-
-        {studio && (
-          <>
-            <div className="sx-deco" aria-hidden="true"><i /><i /><i /></div>
-            <div className="sx-word" aria-hidden="true">{current.label}</div>
-            <div key={`wipe-${view}`} className="sx-wipe" aria-hidden="true" />
-            <header className="sx-top">
-              <div className="sx-logo">Violet</div>
-              <nav className="sx-tabs" aria-label="Sections">
-                {items.map((n) => (
-                  <button key={n.id} aria-current={view === n.id ? "page" : undefined} onClick={() => go(n.id)}>{n.label}</button>
-                ))}
-              </nav>
-              <button className="sx-out" onClick={() => void logout()}>Log out</button>
-            </header>
-            <button className="sx-arrow l" aria-label="Previous section" onClick={() => sxStep(-1)}>←</button>
-            <button className="sx-arrow r" aria-label="Next section" onClick={() => sxStep(1)}>→</button>
-            <div className="sx-next">{items[(sxIdx + 1) % items.length]?.label.toUpperCase()}</div>
-          </>
-        )}
 
         <div className="stage">
           <div className="topbar">
