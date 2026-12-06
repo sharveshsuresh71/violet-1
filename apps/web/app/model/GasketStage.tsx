@@ -64,7 +64,7 @@ export function GasketStage() {
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
       scene.add(floor);
 
-      const gltf = await new GLTFLoader().loadAsync("/models/gasket.glb");
+      const gltf = await new GLTFLoader().loadAsync("/models/gasket-v2.glb");
       if (dead) return;
       const model = gltf.scene;
       model.traverse((o) => {
