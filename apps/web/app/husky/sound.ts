@@ -115,8 +115,10 @@ function pant(c: AudioContext, t0: number, count: number, gap: number, vol: numb
 }
 
 let dogAudio: HTMLAudioElement | null = null;
+// Barks are off: they were irritating. Set to true to bring them back.
+const BARKS_ON = false;
 export function bark(kind: "woof" | "yip" | "whimper" | "play" = "woof") {
-  if (!on) return;
+  if (!on || !BARKS_ON) return;
   if (kind === "woof") {
     try {
       dogAudio ??= new Audio("/sounds/dog-bark.mp3");
