@@ -17,7 +17,7 @@ const SMALL: Pose[] = [
 ];
 const PITCH = [10, 6, 0, -4];
 /** Model file and the yaw (radians) at which the husky’s face points at the camera. If it arrives facing sideways or away, change only this. */
-const MODEL_URL = "/models/husky-dog.glb";
+const MODEL_URL = "/models/husky-dog-v2.glb";
 const FRONT_YAW = 0;
 const VIEWS = [{ label: "Front", yaw: FRONT_YAW }, { label: "Side", yaw: FRONT_YAW + Math.PI / 2 }];
 const TILES: { icon: IconName; label: string }[] = [

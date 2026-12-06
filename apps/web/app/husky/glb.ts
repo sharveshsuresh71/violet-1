@@ -14,7 +14,7 @@ import { bark as dogBark } from "./sound";
 
 export type HuskyMode = "pup" | "big";
 export type HuskyMood = "idle" | "happy" | "thinking" | "sad" | "talk";
-export const MODEL_URL = "/models/husky-dog.glb";
+export const MODEL_URL = "/models/husky-dog-v2.glb";
 
 /* Shared rig uniforms. Only a tiny breath is applied to the mesh now. */
 export const RIG = {
@@ -220,6 +220,7 @@ export async function mountHusky(
   const idleA = clip(/idle/i) ?? (mixer && animations[0] ? mixer.clipAction(animations[0]) : null);
   const playA = clip(/play|bow|jump|dance|attack/i);
   const barkA = clip(/bark/i);
+  const lookLA = clip(/look_left/i), lookRA = clip(/look_right/i), sniffA = clip(/sniff/i), wagA = clip(/wag/i);
   const walkA = clip(/walk/i);
   // Base motion never rests: walking in place when the rig has a walk clip, otherwise idle.
   const baseA = walkA ?? idleA;
@@ -280,7 +281,12 @@ export async function mountHusky(
       const roll = Math.random();
       if (tMood === "happy" || roll < 0.4) playT = 0;
       else if (walkA && playT >= PLAY_LEN && roll < 0.7) startOverride(walkA, 3.5);
-      else if (barkA && playT >= PLAY_LEN) startOverride(barkA, barkA.getClip().duration);
+      else if (barkA && playT >= PLAY_LEN && roll < 0.8) startOverride(barkA, barkA.getClip().duration);
+      else if (playT >= PLAY_LEN) {
+        // Idle life: look around, sniff, wag, in turn.
+        const pick = [lookLA, lookRA, sniffA, wagA].filter(Boolean) as import("three").AnimationAction[];
+        if (pick.length) startOverride(pick[Math.floor(Math.random() * pick.length)], 2.4);
+      }
       autoT = 4 + Math.random() * 5;   // keep it lively: a new move every 4-9 seconds
     }
     if (playT < PLAY_LEN) playT = Math.min(PLAY_LEN, playT + dt);
