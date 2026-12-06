@@ -221,6 +221,8 @@ export async function mountHusky(
   const playA = clip(/play|bow|jump|dance|attack/i);
   const barkA = clip(/bark/i);
   const walkA = clip(/walk/i);
+  // Base motion never rests: walking in place when the rig has a walk clip, otherwise idle.
+  const baseA = walkA ?? idleA;
   if (barkA) { barkA.setLoop(THREE.LoopOnce, 1); barkA.clampWhenFinished = true; }
   let current: import("three").AnimationAction | null = null;
   const fadeTo = (a: import("three").AnimationAction | null) => {
@@ -229,7 +231,7 @@ export async function mountHusky(
     if (current) current.fadeOut(0.35);
     current = a;
   };
-  if (idleA) fadeTo(idleA);
+  if (idleA) fadeTo(baseA);
   else if (animations.length) console.warn("[husky] GLB has clips but no idle clip; husky will not animate at rest.");
 
   // One-off clips (bark, walk) play for a fixed time, then the husky returns to idle or play.
@@ -285,12 +287,12 @@ export async function mountHusky(
     const playing = playT < PLAY_LEN;
     if (playing !== wasPlaying) {
       wasPlaying = playing;
-      if (mixer) fadeTo(playing && playA ? playA : idleA);
+      if (mixer) fadeTo(playing && playA ? playA : baseA);
       if (playing) { try { dogBark("play"); } catch { /* audio blocked until first tap */ } }
     }
     if (overrideLeft > 0) {
       overrideLeft -= dt;
-      if (overrideLeft <= 0) fadeTo(playing && playA ? playA : idleA);
+      if (overrideLeft <= 0) fadeTo(playing && playA ? playA : baseA);
     }
     if (mixer) mixer.update(dt);
 
