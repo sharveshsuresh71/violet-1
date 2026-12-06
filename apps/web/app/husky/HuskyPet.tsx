@@ -15,6 +15,14 @@ type Props = {
 };
 
 /** Live 3D husky from the GLB. Falls back to a paw badge if WebGL or the model is unavailable. */
+/* Each tap answers the husky's mood: cheerful yips when happy, a soft whimper when sad, otherwise a random mix. */
+function tapSound(mood: string): "woof" | "yip" | "whimper" | "play" {
+  if (mood === "happy") return "play";
+  if (mood === "sad") return "whimper";
+  const mix = ["woof", "yip", "play", "woof"] as const;
+  return mix[Math.floor(Math.random() * mix.length)];
+}
+
 export function HuskyPet({ mode, mood = "idle", size = 240, interactive = true, label = "Violet, your husky companion", className }: Props) {
   const cv = useRef<HTMLCanvasElement>(null);
   const ctl = useRef<HuskyCtl | null>(null);
@@ -59,7 +67,7 @@ export function HuskyPet({ mode, mood = "idle", size = 240, interactive = true, 
   if (fail) return <span className={`husky-fallback ${className ?? ""}`} style={{ width: px, height: px }} role="img" aria-label={label}>🐾</span>;
   return (
     <canvas ref={cv} className={`husky-canvas ${className ?? ""}`} style={{ width: px, height: px }} role="img" aria-label={label}
-      onPointerDown={() => { if (!interactive) return; ctl.current?.poke(); ctl.current?.bark(); bark("woof"); }}
+      onPointerDown={() => { if (!interactive) return; ctl.current?.poke(); ctl.current?.bark(); bark(tapSound(mood)); }}
       onDoubleClick={() => interactive && ctl.current?.spin()} />
   );
 }
