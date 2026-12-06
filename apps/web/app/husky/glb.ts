@@ -135,7 +135,25 @@ function loadBase(): Promise<Base> {
       }
     });
     rigged = true;
-    const box = new THREE.Box3().setFromObject(model);
+    // Measure the animated extent (idle and walk), not the rest pose, so the big v2 rig is sized to fit.
+    const union = new THREE.Box3(); const part = new THREE.Box3();
+    const sampler = new THREE.AnimationMixer(model);
+    for (const clip of (gltf.animations ?? []).filter((a) => /idle|walk/i.test(a.name))) {
+      sampler.stopAllAction(); sampler.clipAction(clip).play();
+      for (let i = 0; i <= 8; i++) {
+        sampler.setTime(clip.duration * (i / 8));
+        model.updateMatrixWorld(true);
+        model.traverse((o) => {
+          const m = o as import("three").Mesh & import("three").SkinnedMesh;
+          if (!m.isMesh) return;
+          if (m.isSkinnedMesh) { m.skeleton?.update(); m.computeBoundingBox(); part.copy(m.boundingBox!); }
+          else { m.geometry.computeBoundingBox(); part.copy(m.geometry.boundingBox!); }
+          part.applyMatrix4(m.matrixWorld); union.union(part);
+        });
+      }
+    }
+    sampler.stopAllAction();
+    const box = union.isEmpty() ? new THREE.Box3().setFromObject(model) : union;
     const offset = box.getCenter(new THREE.Vector3()).negate();
     const height = box.getSize(new THREE.Vector3()).y || 1;
     return { THREE, model, offset, height, animations: gltf.animations ?? [] };
