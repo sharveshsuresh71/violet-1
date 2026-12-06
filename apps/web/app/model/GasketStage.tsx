@@ -201,7 +201,7 @@ export function GasketStage() {
         const follow = 1 - Math.exp(-dt * 5);
         pointer.sx += (pointer.x - pointer.sx) * follow;
         pointer.sy += (pointer.y - pointer.sy) * follow;
-        pivot.rotation.y = pointer.sx * 0.25;   // faces forward; turns only gently toward the cursor, no back-and-forth swing
+        pivot.rotation.y = Math.PI + pointer.sx * 0.25;   // the model's front faces the viewer; turns gently toward the cursor
         pivot.rotation.x = -0.04 + pointer.sy * 0.1;                  // stays upright
         renderer.render(scene, camera);
         } catch (err) { console.error("gasket frame", err); }
