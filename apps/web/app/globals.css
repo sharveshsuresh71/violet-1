@@ -369,8 +369,8 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .shell::before {
   content: ""; position: fixed; inset: -15%; z-index: -1; pointer-events: none; opacity: .9;
   background:
-    radial-gradient(40% 35% at 18% 22%, rgba(150,112,255,.28), transparent 70%),
-    radial-gradient(35% 30% at 82% 78%, rgba(90,47,224,.22), transparent 70%);
+    radial-gradient(40% 35% at 18% 22%, color-mix(in srgb, var(--page-tint, #9670ff) 60%, transparent), transparent 70%),
+    radial-gradient(35% 30% at 82% 78%, color-mix(in srgb, var(--page-tint, #5a2fe0) 45%, transparent), transparent 70%);
   animation: drift 26s ease-in-out infinite alternate;
 }
 @keyframes drift { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(3%,-2%,0) scale(1.08); } }
