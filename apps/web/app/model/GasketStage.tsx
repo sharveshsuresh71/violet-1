@@ -107,7 +107,7 @@ export function GasketStage() {
 
       // Keep the whole figure in frame: the bounding sphere (radius 1.5 after scaling) must fit both the
       // vertical and the horizontal field of view, so narrow phone canvases pull the camera back.
-      const SPHERE_R = 1.5 * 1.12;                 // 12% margin for the float, tilt and cursor lean
+      const SPHERE_R = 1.5 * 1.5;                  // 50% margin: idle and play poses swing limbs outside the bind-pose sphere
       const VFOV = THREE_FOV_HALF;
       const resize = () => {
         const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
