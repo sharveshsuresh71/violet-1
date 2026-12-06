@@ -123,7 +123,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         const idleClip = gltf.animations.find((a) => /idle/i.test(a.name)) ?? gltf.animations[0];
         if (idleClip) {
           mixer = new THREE.AnimationMixer(model);
-          idleAct = mixer.clipAction(idleClip).play();
+          // Walk as the base motion, so the hero keeps moving from the moment the page opens.
+          const baseClip = gltf.animations.find((a) => /walk/i.test(a.name)) ?? idleClip;
+          idleAct = mixer.clipAction(baseClip).play();
           const playClip = gltf.animations.find((a) => /play/i.test(a.name));
           if (playClip) {
             playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false;
@@ -172,7 +174,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         cur.x += (tgt.x - cur.x) * d; cur.y += (tgt.y - cur.y) * d; cur.h += (tgt.h - cur.h) * d; cur.roll += (tgt.roll - cur.roll) * d; cur.pitch += (tgt.pitch - cur.pitch) * d;
         const rise = reduce ? 0 : (1 - easeOut(clamp((t - 0.3) / 0.75))) * 0.95;
         const vWd = vH * (vw / vh);
-        place.position.set((cur.x - 0.5) * vWd, -(cur.y + rise - 0.5) * vH, 0);
+        // Wander sideways on its own, so it guides the eye across the page without any click.
+        const wander = reduce ? 0 : Math.sin(t * 0.22) * vWd * 0.12;
+        place.position.set((cur.x - 0.5) * vWd + wander, -(cur.y + rise - 0.5) * vH, 0);
         place.scale.setScalar((cur.h * vH) / modelH);
         place.rotation.set((cur.pitch * Math.PI) / 180, 0, (cur.roll * Math.PI) / 180);
 
