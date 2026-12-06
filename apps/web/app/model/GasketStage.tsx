@@ -60,6 +60,9 @@ export function GasketStage() {
 
       const pivot = new THREE.Group();
       scene.add(pivot);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x6b6478, roughness: 0.95, metalness: 0 }));
+      rock.scale.set(1.25, 0.32, 1.05); rock.receiveShadow = true; rock.castShadow = true;
+      scene.add(rock);
       const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.ShadowMaterial({ opacity: 0.22 }));
       floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
       scene.add(floor);
@@ -163,6 +166,7 @@ export function GasketStage() {
       el.addEventListener("pointerdown", onTap);
       pivot.scale.setScalar(s);
       floor.position.y = -(size.y * s) / 2 - 0.9;
+      rock.position.set(0, floor.position.y + 0.62, 0);   // the rock sits under the feet
 
       // Keep the whole figure in frame: the bounding sphere (radius 1.5 after scaling) must fit both the
       // vertical and the horizontal field of view, so narrow phone canvases pull the camera back.
@@ -197,11 +201,8 @@ export function GasketStage() {
         const follow = 1 - Math.exp(-dt * 5);
         pointer.sx += (pointer.x - pointer.sx) * follow;
         pointer.sy += (pointer.y - pointer.sy) * follow;
-        pivot.rotation.y = t * 0.32 + pointer.sx * 0.45;           // slow turn, pulled by the cursor
-        pivot.rotation.x = -0.18 + pointer.sy * 0.18 + Math.sin(t * 0.6) * 0.035;
-        pivot.rotation.z = Math.sin(t * 0.45) * 0.03;
-        pivot.position.y = Math.sin(t * 0.9) * 0.09;                 // float
-        pivot.position.x = Math.sin(t * 0.3) * 0.3;                  // drifts side to side, kept inside the fit
+        pivot.rotation.y = Math.sin(t * 0.25) * 0.6 + pointer.sx * 0.4;   // stands and looks around, toward the cursor
+        pivot.rotation.x = -0.04 + pointer.sy * 0.1;                  // stays upright
         renderer.render(scene, camera);
         } catch (err) { console.error("gasket frame", err); }
       };
