@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { HaldenShelf } from "./HaldenShelf";
 import { api, ApiError, type Workspace } from "../lib/api";
 import { Icon } from "./icons";
 import { GasketStage } from "./model/GasketStage";
@@ -367,6 +368,7 @@ export function Tasks({ ws }: P) {
         </div>
       </PageHead>
 
+      <HaldenShelf />
       <div className="tk-stats" aria-label="Summary">
         <div className="tk-stat"><span className="tk-stat-n">{counts.open}</span><span className="tk-stat-l">Open</span></div>
         <div className="tk-stat"><span className="tk-stat-n">{counts.today}</span><span className="tk-stat-l">Due today</span></div>

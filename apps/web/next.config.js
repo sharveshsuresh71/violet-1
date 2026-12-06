@@ -12,7 +12,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,   // wasm: meshopt decoder for the husky GLB,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",            // data: is used for the cached husky avatar stills
+  "img-src 'self' data: blob: https://images.higgs.ai https://d8j0ntlcm91z4.cloudfront.net",            // data: is used for the cached husky avatar stills
   "font-src 'self' data:",
   "connect-src 'self' blob: data:",       // GLB textures are decoded from blob: URLs
   "media-src 'self' blob:",                // voice playback
