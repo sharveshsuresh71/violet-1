@@ -10,7 +10,7 @@ export function CursorFollow({ children }: { children: ReactNode }) {
     const el = ref.current;
     if (!el) return;
     const reduce = localStorage.getItem("violet-motion") === "off";
-    const size = el.offsetWidth || 88;
+    const size = el.offsetWidth || 64;
     let tx = window.innerWidth - size - 24, ty = window.innerHeight - size - 24;
     let x = tx, y = ty, vx = 0, vy = 0;
     const onMove = (e: PointerEvent) => { tx = e.clientX + 28; ty = e.clientY + 18; };

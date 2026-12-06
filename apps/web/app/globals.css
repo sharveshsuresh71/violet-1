@@ -323,7 +323,8 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .husky-fallback, .husky-avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; font-size: 1.1em; background: var(--violet-soft); }
 .hero { grid-template-columns: minmax(180px, 250px) 1fr auto; }
 .pet-stage { display: grid; gap: 10px; justify-items: center; width: 100%; min-width: 280px; }
-.pet-stage .husky-canvas {
+/* The studio backdrop also covers the 3D gasket in Pup mode, which renders as .gasket-stage, not .husky-canvas. */
+.pet-stage .husky-canvas, .pet-stage .gasket-stage {
   width: 100%; aspect-ratio: 1; border-radius: 28px;
   /* soft studio backdrop: muted slate-teal falloff, lit from above-left */
   background:
@@ -336,7 +337,8 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .mode-switch button[aria-checked="true"] { background: var(--violet); color: var(--on-violet); }
 .pet-reply { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--violet-soft); white-space: pre-wrap; line-height: 1.5; animation: pop .25s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(.98); } }
-.auth-art .auth-pet { position: absolute; right: -2%; bottom: 6%; width: min(42vw, 560px); aspect-ratio: 1; z-index: 0; }
+/* Sits fully inside .auth-art (which clips overflow), so the canvas box itself is never cut off. */
+.auth-art .auth-pet { position: absolute; right: 0; bottom: 2%; width: min(40vw, 540px); aspect-ratio: 1; z-index: 0; }
 .auth-art .auth-pet .husky-canvas { width: 100%; height: 100%; }
 .empty-chat .husky-canvas { margin: -10px auto -18px; }
 @media (max-width: 980px) { .hero { grid-template-columns: 1fr; } .pet-stage { max-width: 340px; margin: 0 auto; } }
@@ -377,18 +379,17 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .page > *:nth-child(3) { animation-delay: .12s; }
 .page > *:nth-child(n+4) { animation-delay: .18s; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-.auth-pet { animation: bob 6s ease-in-out infinite; }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+/* The gasket already floats inside its canvas, so the wrapper no longer bobs on top of that. */
 .btn { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s, background-color .25s, color .25s; }
 .btn:hover:not(:disabled) { transform: translateY(-1px) scale(1.02); }
 .btn:active:not(:disabled) { transform: scale(.98); }
 .hint { font-size: 13px; color: var(--muted, #6b6480); animation: rise .4s both; }
-.companion { position: fixed; left: 0; top: 0; width: 88px; height: 88px; z-index: 30; pointer-events: none; will-change: transform; }
+.companion { position: fixed; left: 0; top: 0; width: 64px; height: 64px; z-index: 30; pointer-events: none; will-change: transform; }
 .companion .gasket-stage { width: 100%; height: 100%; min-height: 0; }
 .companion .snd { pointer-events: auto; }
 .companion .husky-canvas { display: block; }
-@media (max-width: 820px) { .companion { width: 72px; height: 72px; } }
-@media (prefers-reduced-motion: reduce) { .shell::before, .page > *, .auth-pet { animation: none !important; } }
+@media (max-width: 820px) { .companion { width: 56px; height: 56px; } }
+@media (prefers-reduced-motion: reduce) { .shell::before, .page > * { animation: none !important; } }
 
 /* ───── Sign-in, upscaled ───── */
 .auth-art h1.grad { background: linear-gradient(100deg, #fff 0%, #ffd9b0 45%, #c9b5ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
