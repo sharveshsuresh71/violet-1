@@ -181,8 +181,11 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         place.rotation.set((cur.pitch * Math.PI) / 180, 0, (cur.roll * Math.PI) / 180);
 
         // Turntable: constant spin, arrow nudges (±90°), handle drag that coasts, or a held view.
-        sway.rotation.y = Math.sin(t * 0.55) * 0.42 + Math.sin(t * 1.3) * 0.06;
-        sway.rotation.x = Math.sin(t * 0.9) * 0.05;
+        // Smoothly turn and tilt toward the cursor, on top of the natural sway.
+        ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 4));
+        ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 4));
+        sway.rotation.y = Math.sin(t * 0.55) * 0.42 + Math.sin(t * 1.3) * 0.06 + (reduce ? 0 : ptr.sx * 0.5);
+        sway.rotation.x = Math.sin(t * 0.9) * 0.05 + (reduce ? 0 : ptr.sy * 0.12);
         const c = ctl.current;
         if (c.hold !== null) {
           spin.rotation.y += wrap(c.hold - spin.rotation.y) * (1 - Math.exp(-dt * 5)); speed = 0;
@@ -209,10 +212,14 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         slowT += dt; slowN++;
         if (slowT >= 1) { if (slowN < 40 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); setSize(); } slowT = 0; slowN = 0; }
       };
+      const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
+      const onPtr = (e: PointerEvent) => { ptr.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1; ptr.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1; };
+      window.addEventListener("pointermove", onPtr, { passive: true });
       raf = requestAnimationFrame(loop);
       const onLost = (ev: Event) => { ev.preventDefault(); cancelAnimationFrame(raf); };
       canvas.addEventListener("webglcontextlost", onLost);
       cleanup = () => {
+        window.removeEventListener("pointermove", onPtr);
         cancelAnimationFrame(raf); canvas.removeEventListener("webglcontextlost", onLost);
         scene.traverse((o) => { const m = o as import("three").Mesh; m.geometry?.dispose?.(); const mat = m.material as import("three").Material | undefined; mat?.dispose?.(); });
         pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss();
