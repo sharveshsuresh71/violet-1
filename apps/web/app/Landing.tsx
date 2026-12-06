@@ -107,6 +107,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
 
       let modelH = 1;
       let mixer: import("three").AnimationMixer | null = null;
+      let idleAct: import("three").AnimationAction | null = null;
+      let playAct: import("three").AnimationAction | null = null;
+      let nextPlay = 6 + Math.random() * 4;   // seconds until the next play moment
       try {
         const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.loadAsync(MODEL_URL);
@@ -118,7 +121,18 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         const c = box.getCenter(new THREE.Vector3()); modelH = box.getSize(new THREE.Vector3()).y || 1;
         model.position.sub(c); sway.add(model);
         const idleClip = gltf.animations.find((a) => /idle/i.test(a.name)) ?? gltf.animations[0];
-        if (idleClip) { mixer = new THREE.AnimationMixer(model); mixer.clipAction(idleClip).play(); }
+        if (idleClip) {
+          mixer = new THREE.AnimationMixer(model);
+          idleAct = mixer.clipAction(idleClip).play();
+          const playClip = gltf.animations.find((a) => /play/i.test(a.name));
+          if (playClip) {
+            playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false;
+            // When the play moment ends, blend back into idle.
+            mixer.addEventListener("finished", (e) => {
+              if (e.action === playAct && idleAct) idleAct.reset().play().crossFadeFrom(playAct, 0.3, false);
+            });
+          }
+        }
         const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         model.traverse((o) => {
           const m = (o as import("three").Mesh).material as import("three").MeshStandardMaterial | undefined;
@@ -177,6 +191,13 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
 
         if (!reduce && len > 0 && path.current) { off = (off + 70 * dt) % len; path.current.setAttribute("startOffset", String(-off)); }
         updateRigIdle(now);
+        if (playAct && idleAct) {
+          nextPlay -= dt;
+          if (nextPlay <= 0) {
+            playAct.reset().play(); idleAct.crossFadeTo(playAct, 0.3, false);
+            nextPlay = 9 + Math.random() * 6;
+          }
+        }
         mixer?.update(dt);
         renderer.render(scene, camera);
 
