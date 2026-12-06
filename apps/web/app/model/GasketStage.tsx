@@ -188,6 +188,7 @@ export function GasketStage() {
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
         if (!visible || document.hidden) return;
+        try {
         const dt = Math.min(0.05, lastNow ? (now - lastNow) / 1000 : 0); lastNow = now;
         autoPlay(dt);
         mixer?.update(dt);
@@ -202,6 +203,7 @@ export function GasketStage() {
         pivot.position.y = Math.sin(t * 0.9) * 0.09;                 // float
         pivot.position.x = Math.sin(t * 0.3) * 0.3;                  // drifts side to side, kept inside the fit
         renderer.render(scene, camera);
+        } catch (err) { console.error("gasket frame", err); }
       };
       if (reduce) renderer.render(scene, camera);
       else raf = requestAnimationFrame(frame);

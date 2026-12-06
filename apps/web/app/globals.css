@@ -367,7 +367,7 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 /* ───── Alive: motion layer (0.4) ───── */
 .shell { position: relative; isolation: isolate; }
 .shell::before {
-  content: ""; position: fixed; inset: -15%; z-index: -1; pointer-events: none; opacity: .55;
+  content: ""; position: fixed; inset: -15%; z-index: -1; pointer-events: none; opacity: .9;
   background:
     radial-gradient(40% 35% at 18% 22%, rgba(150,112,255,.28), transparent 70%),
     radial-gradient(35% 30% at 82% 78%, rgba(90,47,224,.22), transparent 70%);
