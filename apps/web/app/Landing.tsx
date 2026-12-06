@@ -55,7 +55,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
 
   useEffect(() => {
     const canvas = cv.current, el = root.current; if (!canvas || !el) return;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Same switch as the other pets: animate by default, freeze only when the Motion setting is "off".
+    let reduce = false;
+    try { reduce = localStorage.getItem("violet-motion") === "off"; } catch { /* storage blocked: keep animating */ }
     let dead = false, raf = 0, started = false, cleanup = () => {};
     const begin = () => { if (started) return; started = true; el.classList.add("go"); };
     // Show the hero at once. The 3D husky loads in the background and never holds the page back.
@@ -182,10 +184,11 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
 
         // Turntable: constant spin, arrow nudges (±90°), handle drag that coasts, or a held view.
         // Smoothly turn and tilt toward the cursor, on top of the natural sway.
-        ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 4));
-        ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 4));
-        sway.rotation.y = Math.sin(t * 0.55) * 0.42 + Math.sin(t * 1.3) * 0.06 + (reduce ? 0 : ptr.sx * 0.5);
-        sway.rotation.x = Math.sin(t * 0.9) * 0.05 + (reduce ? 0 : ptr.sy * 0.12);
+        // Gentle yaw: a small sway plus a capped cursor turn, so the head never swings far enough to look like it snaps back.
+        ptr.sx += (ptr.x - ptr.sx) * (1 - Math.exp(-dt * 3));
+        ptr.sy += (ptr.y - ptr.sy) * (1 - Math.exp(-dt * 3));
+        sway.rotation.y = Math.sin(t * 0.55) * 0.16 + Math.sin(t * 1.3) * 0.04 + (reduce ? 0 : ptr.sx * 0.22);
+        sway.rotation.x = Math.sin(t * 0.9) * 0.04 + (reduce ? 0 : ptr.sy * 0.08);
         const c = ctl.current;
         if (c.hold !== null) {
           spin.rotation.y += wrap(c.hold - spin.rotation.y) * (1 - Math.exp(-dt * 5)); speed = 0;

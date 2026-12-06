@@ -306,15 +306,16 @@ export async function mountHusky(
     if (spinT < 1) { spinT = Math.min(1, spinT + dt / 1.1); extra = (1 - Math.pow(1 - spinT, 3)) * Math.PI * 2; }
     if (barkT < 1) { barkT = Math.min(1, barkT + dt / 0.8); bark = Math.sin(barkT * Math.PI) * 0.10 * (1 - barkT); }
 
-    ang += cur.spin * dt;
+    // A living turn, not a turntable: the body eases side to side around its facing, and the mood sets how far.
     lx += (lookX - lx) * k;
     ly += (lookY - ly) * k;
     time += dt;
+    ang = Math.sin(time * 0.42) * (0.18 + cur.spin * 0.6);
 
     place.position.y = (Math.sin(time * cur.speed) * cur.bob + pokeHop + hop) * VH;
     place.scale.setScalar(fit * cur.scale);
     place.rotation.set(cur.pitch + rigidBow * 0.2 + bark * 0.6, 0, cur.roll + Math.sin(time * 0.5) * 0.015);
-    spin.rotation.set(ly * 0.12, ang + extra + lx * 0.5, 0);
+    spin.rotation.set(ly * 0.1, ang + extra + lx * 0.35, 0);
 
     // Shadow stays on the floor and shrinks slightly while the husky hops.
     const s = fit * cur.scale;
