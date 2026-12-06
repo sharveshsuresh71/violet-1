@@ -112,3 +112,14 @@ docker compose up --build
 Open `http://localhost:3000`; API docs are at `http://localhost:8000/docs`.
 
 For production, do not use the development `.env.example` values. Use unique secrets and managed PostgreSQL. The app is an MVP; review `README.md`'s Known limitations before using it with real customer data.
+
+## Sign-in shows "Request failed (502)" or hangs on create account
+
+A 502 from `/api/v1/*` means the web app's proxy could not reach the API. Check these in order:
+
+| Check | Fix |
+|---|---|
+| `API_URL` is unset on the web host | Set it to the API origin (e.g. `https://violet-api.onrender.com`) and redeploy. Without it the proxy targets `localhost:8000`. The build log prints a warning when this is missing. |
+| The API host is asleep (free tier) | Open `https://YOUR-API-HOST/health` once, wait about a minute, then retry. The sign-in form now says so after 4 seconds. |
+| `CORS_ORIGINS` or `COOKIE_SECURE` wrong | Set `CORS_ORIGINS` to the exact HTTPS web origin and `COOKIE_SECURE=true`. |
+| Requests stop after 20 seconds | The client now aborts after 20 s and shows a clear message instead of waiting forever. |

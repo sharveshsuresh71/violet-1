@@ -2,16 +2,19 @@
 // Strip trailing slashes: API_URL="https://x.onrender.com/" would otherwise rewrite to "//api/v1/..." and 404.
 const API = (process.env.API_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
 const dev = process.env.NODE_ENV !== "production";
+if (process.env.NODE_ENV === "production" && !process.env.API_URL) {
+  console.warn("[violet] API_URL is not set. /api/v1 will proxy to localhost and every request will fail with 502. Set API_URL to the API origin.");
+}
 
 // Security headers for every page. Next injects small inline bootstrap scripts, so script-src needs 'unsafe-inline'
 // (a per-request nonce via middleware is the next hardening step). Everything else is locked to this origin.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,   // wasm: meshopt decoder for the husky GLB,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",            // data: is used for the cached husky avatar stills
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' blob: data:",       // GLB textures are decoded from blob: URLs
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",

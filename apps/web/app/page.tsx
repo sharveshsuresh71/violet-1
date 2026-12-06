@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type Me, type Workspace } from "../lib/api";
 import { Icon, type IconName } from "./icons";
-import { HuskyAvatar, HuskyPet, Skeleton, ToastProvider, useHuskyMode } from "./ui";
+import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
+import { Landing } from "./Landing";
 import { Assistant, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
@@ -39,20 +40,22 @@ function useTheme() {
 }
 
 /* ───────── Sign in ───────── */
-function AuthForm({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+function AuthForm({ onDone, initial = "login", onBack }: { onDone: () => void; initial?: "login" | "register"; onBack?: () => void }) {
+  const [mode, setMode] = useState<"login" | "register">(initial);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [slow, setSlow] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setBusy(true);
+    const slowTimer = setTimeout(() => setSlow(true), 4000);
     try { await api(`/auth/${mode}`, { body: mode === "login" ? { email, password } : { email, password, display_name: name } }); onDone(); }
-    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); } finally { setBusy(false); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : "Can't reach the server. Check your connection and try again."); }
+    finally { clearTimeout(slowTimer); setSlow(false); setBusy(false); }
   }
   const reg = mode === "register";
   return (
     <div className="auth">
       <section className="auth-art">
-        <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet</div>
+        <div className="brand" style={{ color: "#fff", padding: 0 }}>Violet{onBack && <button type="button" className="back" onClick={onBack}>← Back to home</button>}</div>
         <div><h1>Your calm, capable second pair of hands.</h1><p>Plans your day, remembers what matters, and answers your customers while you get on with it.</p></div>
         <div className="auth-pet"><HuskyPet mode="big" mood="happy" size="100%" /></div>
       </section>
@@ -61,12 +64,24 @@ function AuthForm({ onDone }: { onDone: () => void }) {
           <h2>{reg ? "Create your account" : "Welcome back"}</h2>
           {reg && <label className="f">Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>}
           <label className="f">Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} required /></label>
+          <label className="f">Password<span className="hint">At least 8 characters</span><input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={reg ? "new-password" : "current-password"} maxLength={72} required /></label>
+          {busy && slow && <div className="hint" role="status">Still connecting. Free hosting can take up to a minute to wake Violet's server. Hang tight.</div>}
           {err && <div className="err" role="alert">{err}</div>}
           <button className="btn" style={{ height: 46 }} disabled={busy}>{busy ? "One moment…" : reg ? "Create account" : "Log in"}</button>
           <button type="button" className="btn quiet" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? "I already have an account" : "New here? Create an account"}</button>
         </form>
       </section>
+    </div>
+  );
+}
+
+/* ───────── Loading screen ───────── */
+function Splash() {
+  return (
+    <div className="splash" role="status" aria-label="Loading Violet">
+      <Orb size={84} state="thinking" />
+      <div className="splash-name">Violet</div>
+      <div className="splash-credit">created by Sharvesh from Sharkwebs</div>
     </div>
   );
 }
@@ -106,13 +121,17 @@ export default function Home() {
   const [view, setView] = useState("overview");
   const [seed, setSeed] = useState<string | undefined>();
   const [pal, setPal] = useState(false);
+  const [auth, setAuth] = useState<"login" | "register" | null>(null);
   const [pending, setPending] = useState(0);
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useHuskyMode();
 
   const load = useCallback(async () => {
-    try { const m = await api<Me>("/auth/me"); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
+    // Never sit on the loading screen: if the API is asleep or unreachable, show the landing page after 4 s.
+    const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), 4000);
+    try { const m = await api<Me>("/auth/me", { signal: stop.signal }); setMe(m); setWsId((cur) => (cur && m.workspaces.some((w) => w.id === cur) ? cur : m.workspaces[0]?.id ?? "")); }
     catch { setMe(null); }
+    finally { clearTimeout(timer); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -143,8 +162,8 @@ export default function Home() {
     { id: "logout", label: "Log out", icon: "out" as IconName, run: () => void logout() },
   ], [items, theme, me, wsId, go, setTheme, logout, setMode]);
 
-  if (me === undefined) return <div style={{ padding: 40, maxWidth: 520, margin: "10vh auto" }}><Skeleton h={120} n={2} /></div>;
-  if (me === null) return <AuthForm onDone={load} />;
+  if (me === undefined) return <Splash />;
+  if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
 
   const current = items.find((n) => n.id === view) ?? items[0];
@@ -187,7 +206,7 @@ export default function Home() {
             <span className="grow" />
             <button className="kbtn" onClick={() => setPal(true)} aria-label="Open command palette"><Icon name="search" /><span>Search or jump to…</span><kbd>⌘K</kbd></button>
           </div>
-          <main className="page" id="main">
+          <main className="page" id="main" key={view}>
             {view === "overview" && <Overview key={ws.id} {...common} name={me.display_name} go={go} />}
             {view === "assistant" && <Assistant key={ws.id} {...common} seed={seed} clearSeed={clearSeed} />}
             {view === "voice" && <Voice key={ws.id} {...common} />}
@@ -204,6 +223,7 @@ export default function Home() {
           <button onClick={() => setPal(true)}><Icon name="search" />More</button>
         </nav>
       </div>
+      <div className="companion"><HuskyPet mode={mode} mood="idle" size={88} label="Violet, your husky companion" /></div>
       {pal && <Palette cmds={cmds} onClose={() => setPal(false)} />}
     </ToastProvider>
   );
