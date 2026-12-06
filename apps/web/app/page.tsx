@@ -229,7 +229,11 @@ export default function Home() {
 
   const ws: Workspace | undefined = me?.workspaces.find((w) => w.id === wsId);
   const items = ws ? MAIN.filter((n) => !(n.biz && ws.kind !== "business") && !(n.personal && ws.kind !== "personal")) : MAIN;
-  const logout = useCallback(async () => { await api("/auth/logout", { method: "POST" }); setMe(null); setView("overview"); }, []);
+  // Always sign out on this screen, even if the server call fails (expired session, slow network).
+  const logout = useCallback(async () => {
+    try { await api("/auth/logout", { method: "POST" }); } catch { /* still sign out locally */ }
+    setMe(null); setView("overview");
+  }, []);
 
   const cmds: Cmd[] = useMemo(() => [
     ...items.map((n) => ({ id: n.id, label: n.label, hint: "Go to", icon: n.icon, run: () => go(n.id) })),
