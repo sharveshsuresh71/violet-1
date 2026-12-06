@@ -604,17 +604,5 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .halden input::placeholder { color: rgba(243,230,218,.45); }
 .halden button.primary, .halden .btn.primary { background: #4a22c9; color: #fff; border-radius: 99px; }
 
-/* Halden shelf and the squeezed title (PageHead renders an h2). Scoped to .halden. */
+/* Halden look for the Tasks page: the squeezed heading only. Scoped to .halden. */
 .halden .page-head h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(64px, 9vw, 128px); line-height: 1; letter-spacing: -0.02em; display: inline-block; white-space: nowrap; transform: scaleX(.66); transform-origin: 0 50%; color: #f3e6da; }
-.halden-shelf { margin: 24px 0; }
-.halden-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.halden-card { perspective: 800px; --rx: 0deg; --ry: 0deg; display: grid; gap: 6px; justify-items: center; padding: 14px 12px 16px; border-radius: 18px; border: 1px solid rgba(243,230,218,.09); background: rgba(30,22,17,.62); color: #f3e6da; cursor: pointer; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .25s ease; }
-.halden-art { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; background: radial-gradient(60% 60% at 50% 40%, rgba(224,161,73,.16), transparent 70%); }
-.halden-art img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.halden-wait { color: rgba(243,230,218,.5); }
-.halden-name { font-family: Georgia, serif; font-size: 20px; }
-.halden-price { font-size: 13px; color: rgba(243,230,218,.72); }
-.halden-detail { margin-top: 16px; padding: 18px; border-radius: 16px; background: rgba(22,16,12,.6); border: 1px solid rgba(243,230,218,.1); display: grid; gap: 8px; max-width: 520px; }
-.halden-detail h3 { font-family: Georgia, serif; font-weight: 400; font-size: 28px; margin: 0; }
-.halden-detail p { margin: 0; }
-@media (max-width: 820px) { .halden-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .halden .page-head h2 { font-size: 64px; } }
