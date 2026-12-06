@@ -196,3 +196,44 @@ class KnowledgeDoc(Base):
     content: Mapped[str] = mapped_column(Text)
     created_at = ts()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CalendarEvent(Base):
+    __tablename__ = "calendar_events"
+    __table_args__ = (Index("ix_cal_ws_start", "workspace_id", "starts_at"),)
+    id = pk()
+    workspace_id = ws_fk()
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at = ts()
+
+
+class Automation(Base):
+    """A saved chat command (e.g. "show tasks") that runs every day at a local time in the owner's timezone."""
+    __tablename__ = "automations"
+    id = pk()
+    workspace_id = ws_fk()
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    command: Mapped[str] = mapped_column(String(500))
+    tz: Mapped[str] = mapped_column(String(64), default="UTC")
+    hour: Mapped[int] = mapped_column(Integer, default=9)
+    minute: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_result: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_at = ts()
+
+
+class Agent(Base):
+    """A saved persona: a name plus standing instructions that start a chat with Violet."""
+    __tablename__ = "agents"
+    id = pk()
+    workspace_id = ws_fk()
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    instructions: Mapped[str] = mapped_column(Text)
+    created_at = ts()

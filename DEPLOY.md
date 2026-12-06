@@ -123,3 +123,15 @@ A 502 from `/api/v1/*` means the web app's proxy could not reach the API. Check 
 | The API host is asleep (free tier) | Open `https://YOUR-API-HOST/health` once, wait about a minute, then retry. The sign-in form now says so after 4 seconds. |
 | `CORS_ORIGINS` or `COOKIE_SECURE` wrong | Set `CORS_ORIGINS` to the exact HTTPS web origin and `COOKIE_SECURE=true`. |
 | Requests stop after 20 seconds | The client now aborts after 20 s and shows a clear message instead of waiting forever. |
+
+## Login says "Violet's server can't be reached (no answer)"
+
+"No answer" means the browser could not get any response through `/api/health`. The web app is fine. Its proxy cannot reach the API:
+1. `API_URL` on the web host is missing or wrong. Set it to the API origin only, e.g. `https://your-api.onrender.com`. `API_URL` is read when the web app is **built**, so after changing it you must redeploy the web host (Vercel: Deployments → Redeploy, or push a commit). Changing the variable alone does nothing.
+2. The API host is asleep (free tiers). Open `https://YOUR-API/health` once and wait about a minute. The login page keeps retrying for about two minutes.
+3. The API is not running. Check its deploy logs; in production it refuses to start unless SECRET_KEY, COOKIE_SECURE=true, CORS_ORIGINS and a PostgreSQL DATABASE_URL are all set.
+
+Verified locally: with the API running and `API_URL` pointing at it, register returns 201, login returns 200, and a wrong password returns 401.
+
+## Why sign-in showed "no answer" (fixed in 0.3.2)
+The sign-in page gave up after 10 seconds. A sleeping free API host needs about a minute to wake, so the page reported "no answer" before the API was ready. The page now waits up to 75 seconds per check and retries. If it still fails, open `https://YOUR-API-HOST/health` in a browser. If that page does not show `{"status":"ok"}`, the API is not running. Check its deploy logs; production refuses to start unless `APP_ENV=production`, a 32+ character `SECRET_KEY`, a PostgreSQL `DATABASE_URL`, `COOKIE_SECURE=true`, `AUTO_CREATE_TABLES=false`, and an HTTPS `CORS_ORIGINS` are all set.

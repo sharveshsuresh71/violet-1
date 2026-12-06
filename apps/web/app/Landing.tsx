@@ -2,6 +2,7 @@
 import "./landing.css";
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
+import { rigMaterials, updateRigIdle } from "./husky/glb";
 
 /* Screen-space poses. x, y = husky centre as a fraction of the viewport, h = height as a fraction of viewport height,
    roll in degrees. PITCH tips the head toward (+) or away from (-) the camera. */
@@ -57,8 +58,9 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let dead = false, raf = 0, started = false, cleanup = () => {};
     const begin = () => { if (started) return; started = true; el.classList.add("go"); };
-    if (reduce) begin();
-    const failsafe = setTimeout(begin, 6000);
+    // Show the hero at once. The 3D husky loads in the background and never holds the page back.
+    begin();
+    const failsafe = setTimeout(begin, 0);
 
     let vw = innerWidth, vh = innerHeight, small = false, tops = [0, 0, 0, 0];
     let setSize: () => void = () => {};
@@ -98,19 +100,25 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       const rim = new THREE.DirectionalLight(0xb79cff, 0.9); rim.position.set(-3, 1.5, -2); scene.add(rim);
       const FOV = 28, camera = new THREE.PerspectiveCamera(FOV, vw / vh, 0.1, 100); camera.position.set(0, 0, 10);
       const place = new THREE.Group(), spin = new THREE.Group(); place.add(spin); scene.add(place);
+      const sway = new THREE.Group(); spin.add(sway);   // natural idle sway lives here; spin stays for drag and arrows
       spin.rotation.y = FRONT_YAW; place.visible = false;
       setSize = () => { renderer.setPixelRatio(dpr); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); };
       setSize();
 
       let modelH = 1;
+      let mixer: import("three").AnimationMixer | null = null;
       try {
         const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.loadAsync(MODEL_URL);
         if (dead) { renderer.dispose(); return; }
         const model = gltf.scene;
+        // Rigged GLBs play their own clips. The breath shader moves vertices before skinning, so skip it there.
+        if (gltf.animations.length === 0) rigMaterials(model);
         const box = new THREE.Box3().setFromObject(model);
         const c = box.getCenter(new THREE.Vector3()); modelH = box.getSize(new THREE.Vector3()).y || 1;
-        model.position.sub(c); spin.add(model);
+        model.position.sub(c); sway.add(model);
+        const idleClip = gltf.animations.find((a) => /idle/i.test(a.name)) ?? gltf.animations[0];
+        if (idleClip) { mixer = new THREE.AnimationMixer(model); mixer.clipAction(idleClip).play(); }
         const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         model.traverse((o) => {
           const m = (o as import("three").Mesh).material as import("three").MeshStandardMaterial | undefined;
@@ -122,8 +130,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       place.visible = true;
 
       const cur = { x: 0, y: 0, h: 0, roll: 0, pitch: 0, init: false };
-      let start = 0, last = 0, slowT = 0, slowN = 0, speed = reduce ? 0 : (Math.PI * 2) / 6;
-      const TARGET_SPEED = reduce ? 0 : (Math.PI * 2) / 6;
+      let start = 0, last = 0, slowT = 0, slowN = 0, speed = 0;
+      const TARGET_SPEED = 0;   // no constant turntable: Violet sways like a living dog
       const vH = 2 * Math.tan((FOV * Math.PI) / 360) * 10;
       const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -155,6 +163,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         place.rotation.set((cur.pitch * Math.PI) / 180, 0, (cur.roll * Math.PI) / 180);
 
         // Turntable: constant spin, arrow nudges (±90°), handle drag that coasts, or a held view.
+        sway.rotation.y = Math.sin(t * 0.55) * 0.42 + Math.sin(t * 1.3) * 0.06;
+        sway.rotation.x = Math.sin(t * 0.9) * 0.05;
         const c = ctl.current;
         if (c.hold !== null) {
           spin.rotation.y += wrap(c.hold - spin.rotation.y) * (1 - Math.exp(-dt * 5)); speed = 0;
@@ -166,6 +176,8 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
         if (c.drag) { spin.rotation.y += c.drag; speed = c.drag * 60; c.drag = 0; }
 
         if (!reduce && len > 0 && path.current) { off = (off + 70 * dt) % len; path.current.setAttribute("startOffset", String(-off)); }
+        updateRigIdle(now);
+        mixer?.update(dt);
         renderer.render(scene, camera);
 
         // Adapt resolution on slow devices (≈ below 40 fps for a second).
@@ -194,7 +206,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       <canvas id="gl" ref={cv} aria-hidden="true" style={fail ? { display: "none" } : undefined} />
 
       {/* Hero */}
-      <section id="hero" ref={sec(0)} aria-label="Meet Violet">
+      <section id="hero" className="sec" ref={sec(0)} aria-label="Meet Violet">
         <div className="nav2 fx">
           <a className="logo d" href="#hero" onClick={(ev) => { ev.preventDefault(); jump("hero"); }} aria-label="Violet">
             Violet
@@ -245,7 +257,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 2 */}
-      <section id="s2" ref={sec(1)}>
+      <section id="s2" className="sec" ref={sec(1)}>
         <div className="ribbon" aria-hidden="true">
           <svg viewBox="0 0 1440 260" preserveAspectRatio="none">
             <defs><path id="rb" d="M-260 70 C 120 30, 380 210, 760 190 S 1300 40, 1700 70" /></defs>
@@ -261,7 +273,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 3 */}
-      <section id="s3" ref={sec(2)}>
+      <section id="s3" className="sec" ref={sec(2)}>
         <div className="copy c3">
           <h2 className="rv">Every call,<br />answered kindly.</h2>
           <p className="rv">Teach Violet your business once. She answers customers, books follow-ups and hands the tricky ones to a human, with the whole conversation attached.</p>
@@ -273,7 +285,7 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
       </section>
 
       {/* Section 4 */}
-      <section id="s4" ref={sec(3)}>
+      <section id="s4" className="sec" ref={sec(3)}>
         <div className="copy c4">
           <h2 className="rv">Built on<br />trust. Not<br />guesswork.</h2>
           <p className="rv">Every sensitive action waits for your approval in the Trust Center. Sessions can be revoked and secrets never reach the browser.</p>

@@ -33,6 +33,7 @@ def test_command_isolated_between_workspaces(client, user_a, user_b):
 
 
 def test_command_requires_auth_and_unknown_not_handled(client, user_a):
+    client.cookies.clear()   # the shared test client may still hold a login from earlier tests
     assert client.post("/api/v1/commands", json={"text": "help"}).status_code == 401
     assert client.post("/api/v1/commands", json={"text": "what is the weather"}, headers=user_a).json()["handled"] is False
 

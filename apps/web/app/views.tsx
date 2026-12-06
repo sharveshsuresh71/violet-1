@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, ApiError, type Workspace } from "../lib/api";
 import { Icon } from "./icons";
+import { GasketStage } from "./model/GasketStage";
 import { Empty, HuskyAvatar, HuskyPet, ModeSwitch, PageHead, Skeleton, useHuskyMode, useToast, type HuskyMood } from "./ui";
 
 export type Go = (view: string, seed?: string) => void;
@@ -77,7 +78,7 @@ export function Overview({ ws, name, go }: P & { name: string; go: Go }) {
     <div className="stack-lg">
       <section className="card hero">
         <div className="pet-stage">
-          <HuskyPet mode={mode} mood={mood} size="100%" />
+          {mode === "pup" ? <GasketStage /> : <HuskyPet mode={mode} mood={mood} size="100%" />}
           <ModeSwitch mode={mode} setMode={setMode} />
         </div>
         <div>
@@ -141,6 +142,13 @@ export function Overview({ ws, name, go }: P & { name: string; go: Go }) {
 type Conv = { id: string; title: string; status?: string };
 type M = { id: string; role: string; content: string; created_at: string; is_demo: boolean };
 
+type SpeechEv = { resultIndex: number; results: ArrayLike<{ isFinal: boolean; [n: number]: { transcript: string } }> };
+type SpeechRec = {
+  lang: string; interimResults: boolean; continuous: boolean;
+  onresult: ((e: SpeechEv) => void) | null; onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null;
+  start: () => void; stop: () => void;
+};
+
 export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSeed: () => void }) {
   const toast = useToast();
   const convs = useLoad<Conv[]>("/conversations", ws);
@@ -149,6 +157,13 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
   const [text, setText] = useState(seed ?? "");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const [listening, setListening] = useState(false);
+  const [speak, setSpeak] = useState(false);
+  const recRef = useRef<SpeechRec | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const sendRef = useRef<(c: string) => void>(() => {});
+  useEffect(() => { try { setSpeak(localStorage.getItem("violet-speak") === "1"); } catch { /* storage blocked */ } }, []);
+  function setSpeakOn(v: boolean) { setSpeak(v); try { localStorage.setItem("violet-speak", v ? "1" : "0"); } catch { /* ignore */ } }
   const [mode] = useHuskyMode();
   const end = useRef<HTMLDivElement>(null);
   const cur = convs.data?.find((c) => c.id === cid);
@@ -163,9 +178,9 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
 
   function fresh() { setCid(""); setMsgs([]); setText(""); box.current?.focus(); }
 
-  async function send(e?: FormEvent) {
+  async function send(e?: FormEvent, override?: string) {
     e?.preventDefault();
-    const content = text.trim();
+    const content = (override ?? text).trim();
     if (!content || busy) return;
     let id = cid;
     setBusy(true);
@@ -175,11 +190,51 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
       const r = await api<{ user_message: M; assistant_message: M | null }>(`/conversations/${id}/messages`, { body: { content }, workspaceId: ws.id });
       setMsgs((m) => [...m, r.user_message, ...(r.assistant_message ? [r.assistant_message] : [])]);
       void convs.reload();
+      if (speak && r.assistant_message) void speakText(r.assistant_message.content);
     } catch (x) {
       toast(msg(x), true); setText(content);
       if (id) api<M[]>(`/conversations/${id}/messages`, { workspaceId: ws.id }).then(setMsgs).catch(() => {});
     } finally { setBusy(false); }
   }
+  sendRef.current = (c: string) => { void send(undefined, c); };
+
+  async function speakText(s: string) {
+    try {
+      const b = await api<Blob>("/voice/synthesize", { body: { text: s.slice(0, 1800) }, workspaceId: ws.id, raw: true });
+      const url = URL.createObjectURL(b);
+      audioRef.current?.pause();
+      const a = new Audio(url);
+      audioRef.current = a;
+      a.onended = () => URL.revokeObjectURL(url);
+      await a.play();
+    } catch { toast("Voice reply isn't available right now. Check Voice settings.", true); }
+  }
+
+  function toggleListen() {
+    if (listening) { recRef.current?.stop(); return; }
+    const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
+    const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
+    if (!Ctor) { toast("Voice input isn't supported in this browser. Try Chrome or Edge.", true); return; }
+    const rec = new Ctor();
+    rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = false;
+    let finalText = "";
+    rec.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      setText((finalText + interim).trim());
+    };
+    rec.onerror = (ev) => toast(ev.error === "not-allowed" ? "Allow microphone access to talk to Violet." : "Didn't catch that. Try again.", true);
+    rec.onend = () => {
+      setListening(false); recRef.current = null;
+      const said = finalText.trim();
+      if (said) sendRef.current(said);
+    };
+    recRef.current = rec; setListening(true); rec.start();
+  }
+
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
   }
@@ -226,16 +281,18 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
                   </div>
                 </div>
               </div>))}
-            {busy && <div className="msg assistant"><HuskyAvatar mode={mode} mood="thinking" size={34} /><div className="bubble"><span className="typing" role="status" aria-label="Violet is thinking"><i /><i /><i /></span></div></div>}
+            {busy && <div className="msg assistant"><HuskyPet mode={mode} mood="thinking" size={34} interactive={false} /><div className="bubble"><span className="typing" role="status" aria-label="Violet is thinking"><i /><i /><i /></span></div></div>}
             <div ref={end} />
           </div>
           <form className="composer" onSubmit={send}>
             <div className="box">
               <textarea ref={box} aria-label="Message" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} placeholder="Message Violet" maxLength={8000} />
+              <button type="button" className={listening ? "btn icon" : "btn icon quiet"} aria-label={listening ? "Stop listening" : "Talk to Violet"} aria-pressed={listening} onClick={toggleListen} disabled={busy}><Icon name="mic" /></button>
               <button className="btn icon" disabled={busy || !text.trim()} aria-label="Send"><Icon name="send" /></button>
             </div>
             <div className="row small muted">
-              <span className="grow">Enter to send · Shift+Enter for a new line</span>
+              <span className="grow">Enter to send · Shift+Enter for a new line · Tap the mic to talk</span>
+              <label><input type="checkbox" checked={speak} onChange={(e) => setSpeakOn(e.target.checked)} /> Speak replies</label>
               {ws.kind === "business" && cid && cur?.status !== "handoff_requested" && <button type="button" className="btn quiet sm" onClick={handoff}><Icon name="users" />Hand off to a human</button>}
             </div>
           </form>
@@ -246,43 +303,128 @@ export function Assistant({ ws, seed, clearSeed }: P & { seed?: string; clearSee
 }
 
 /* ───────────────────────── Tasks ───────────────────────── */
+type TaskRow = { id: string; title: string; status: "open" | "done"; due_at: string | null; notes?: string | null };
+type TaskFilter = "open" | "done" | "all";
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 export function Tasks({ ws }: P) {
   const toast = useToast();
-  const [filter, setFilter] = useState<"" | "open" | "done">("open");
-  const { data, err, reload } = useLoad<(TaskT & { notes?: string | null })[]>(`/tasks${filter ? `?status=${filter}` : ""}`, ws);
+  const { data, err, reload } = useLoad<TaskRow[]>("/tasks", ws);
+  const [filter, setFilter] = useState<TaskFilter>("open");
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
-  const run = async (f: () => Promise<unknown>, ok?: string) => { try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); } };
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const run = async (f: () => Promise<unknown>, ok?: string) => {
+    try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); }
+  };
+
+  const all = data ?? [];
+  const today = dayOf(new Date());
+  const open = all.filter((t) => t.status === "open");
+  const done = all.filter((t) => t.status === "done");
+  const dayIdx = (t: TaskRow) => (t.due_at ? dayOf(new Date(t.due_at)) : null);
+  const overdue = open.filter((t) => dayIdx(t) !== null && (dayIdx(t) as number) < today);
+  const dueToday = open.filter((t) => dayIdx(t) === today);
+  const upcoming = open.filter((t) => dayIdx(t) !== null && (dayIdx(t) as number) > today)
+    .sort((a, b) => (dayIdx(a) as number) - (dayIdx(b) as number));
+  const noDate = open.filter((t) => t.due_at === null);
+
+  const groups: { key: string; label: string; items: TaskRow[]; tone?: string }[] = [];
+  if (filter !== "done") {
+    groups.push({ key: "late", label: "Overdue", items: overdue, tone: "late" });
+    groups.push({ key: "today", label: "Today", items: dueToday });
+    groups.push({ key: "later", label: "Upcoming", items: upcoming });
+    groups.push({ key: "nodate", label: "No date", items: noDate });
+  }
+  if (filter !== "open") groups.push({ key: "done", label: "Done", items: done, tone: "done" });
+
+  const addTask = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    void run(async () => {
+      await api("/tasks", { body: { title: title.trim(), due_at: due ? new Date(due).toISOString() : null }, workspaceId: ws.id });
+      setTitle(""); setDue("");
+    }, "Task added");
+  };
+  const toggle = (t: TaskRow) => run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { status: t.status === "done" ? "open" : "done" }, workspaceId: ws.id }));
+  const saveEdit = (t: TaskRow) => {
+    const next = editText.trim();
+    setEditId(null);
+    if (!next || next === t.title) return;
+    void run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { title: next }, workspaceId: ws.id }), "Task updated");
+  };
+
+  const counts = { open: open.length, today: dueToday.length, late: overdue.length, done: done.length };
 
   return (
-    <>
-      <PageHead title="Tasks" sub="Add one here, or tell Violet with “/task …” in the assistant.">
-        <div className="seg" role="group" aria-label="Filter">
-          {([["open", "Open"], ["done", "Done"], ["", "All"]] as const).map(([k, l]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+    <div className="tk">
+      <PageHead title="Tasks" sub="Plan the day. Add a task here, or tell Violet “/task …” in the assistant." >
+        <div className="seg" role="group" aria-label="Show">
+          {([["open", "Open"], ["done", "Done"], ["all", "All"]] as const).map(([k, l]) => (
+            <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+          ))}
         </div>
       </PageHead>
-      <div className="stack">
-        <form className="quick" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; void run(async () => { await api("/tasks", { body: { title: title.trim(), due_at: due ? new Date(due).toISOString() : null }, workspaceId: ws.id }); setTitle(""); setDue(""); }, "Task added"); }}>
-          <input aria-label="Task title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs doing?" />
-          <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          <button className="btn" disabled={!title.trim()}><Icon name="plus" />Add task</button>
-        </form>
-        {err && <div className="err" role="alert">{err}</div>}
-        {!data && !err && <Skeleton h={56} n={3} />}
-        {data?.map((t) => {
-          const late = t.status === "open" && t.due_at && new Date(t.due_at) < new Date(new Date().toDateString());
-          return (
-            <div className={`item ${t.status === "done" ? "done" : ""}`} key={t.id}>
-              <input type="checkbox" className="check" aria-label={`Mark “${t.title}” ${t.status === "done" ? "open" : "done"}`} checked={t.status === "done"}
-                onChange={() => run(() => api(`/tasks/${t.id}`, { method: "PATCH", body: { status: t.status === "done" ? "open" : "done" }, workspaceId: ws.id }))} />
-              <span className="grow t">{t.title}</span>
-              {t.due_at && <span className={`due ${late ? "late" : ""}`}>{late ? "Overdue · " : ""}{fmtDate(t.due_at)}</span>}
-              <span className="actions"><button className="btn quiet danger sm icon" aria-label={`Delete “${t.title}”`} onClick={() => run(() => api(`/tasks/${t.id}`, { method: "DELETE", workspaceId: ws.id }), "Task deleted")}><Icon name="trash" /></button></span>
-            </div>);
-        })}
-        {data?.length === 0 && <Empty icon="check" title={filter === "done" ? "Nothing finished yet" : "You're all caught up"}>{filter === "done" ? "Completed tasks will appear here." : "Add a task above to get started."}</Empty>}
+
+      <div className="tk-stats" aria-label="Summary">
+        <div className="tk-stat"><span className="tk-stat-n">{counts.open}</span><span className="tk-stat-l">Open</span></div>
+        <div className="tk-stat"><span className="tk-stat-n">{counts.today}</span><span className="tk-stat-l">Due today</span></div>
+        <div className={`tk-stat ${counts.late ? "warn" : ""}`}><span className="tk-stat-n">{counts.late}</span><span className="tk-stat-l">Overdue</span></div>
+        <div className="tk-stat"><span className="tk-stat-n">{counts.done}</span><span className="tk-stat-l">Done</span></div>
       </div>
-    </>
+
+      <form className="tk-add" onSubmit={addTask}>
+        <input aria-label="Task title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task and press Enter…" />
+        <input aria-label="Due date" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+        <button className="btn" disabled={!title.trim()}><Icon name="plus" />Add</button>
+      </form>
+
+      {err && <div className="err" role="alert">{err}</div>}
+      {!data && !err && <Skeleton h={56} n={3} />}
+
+      {data && all.length === 0 && (
+        <Empty icon="check" title="Nothing on the list yet">Add your first task above. It will sort itself into today, upcoming and overdue.</Empty>
+      )}
+
+      {data && all.length > 0 && groups.map((g) => g.items.length > 0 && (
+        <section className="tk-group" key={g.key} aria-label={g.label}>
+          <h3 className={`tk-group-h ${g.tone ?? ""}`}>{g.label}<span>{g.items.length}</span></h3>
+          <ul className="tk-list">
+            {g.items.map((t) => {
+              const late = t.status === "open" && dayIdx(t) !== null && (dayIdx(t) as number) < today;
+              const editing = editId === t.id;
+              return (
+                <li key={t.id} className={`tk-row ${t.status === "done" ? "is-done" : ""} ${late ? "is-late" : ""}`}>
+                  <button className="tk-check" aria-label={`${t.status === "done" ? "Reopen" : "Complete"} “${t.title}”`} aria-pressed={t.status === "done"} onClick={() => void toggle(t)}>
+                    {t.status === "done" && <Icon name="check" />}
+                  </button>
+                  <div className="tk-main">
+                    {editing ? (
+                      <input className="tk-edit" aria-label="Edit task" autoFocus value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        onBlur={() => saveEdit(t)}
+                        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditId(null); } }} />
+                    ) : (
+                      <button className="tk-title" onClick={() => { setEditId(t.id); setEditText(t.title); }} title="Click to edit">{t.title}</button>
+                    )}
+                    {t.notes && <div className="tk-notes">{t.notes}</div>}
+                  </div>
+                  {t.due_at && <span className={`tk-due ${late ? "late" : ""}`}>{late ? "Overdue · " : ""}{fmtDate(t.due_at)}</span>}
+                  <button className="tk-del" aria-label={`Delete “${t.title}”`} onClick={() => run(() => api(`/tasks/${t.id}`, { method: "DELETE", workspaceId: ws.id }), "Task deleted")}>
+                    <Icon name="trash" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      {data && all.length > 0 && filter === "done" && done.length === 0 && (
+        <Empty icon="check" title="Nothing finished yet">Completed tasks will appear here.</Empty>
+      )}
+    </div>
   );
 }
 
@@ -362,30 +504,41 @@ export function Voice({ ws }: P) {
   if (err) return <div className="err" role="alert">{err}</div>;
   if (!data) return <Skeleton h={140} n={3} />;
   return (
-    <>
-      <PageHead title="Voice" sub="Choose how Violet sounds. Audio is generated on request. Live phone conversations aren't available yet." />
-      <div className="stack">
-        <div className="row wrap">
-          <span className={`pill ${data.tts_configured ? "ok" : "warn"}`}><span className="dot" />Speech: {data.tts_configured ? "ready" : "not set up"}</span>
-          <span className={`pill ${data.stt_configured ? "ok" : "warn"}`}><span className="dot" />Listening: {data.stt_configured ? "ready" : "not set up"}</span>
-        </div>
-        <section className="card">
-          <div className="form-grid">
-            <label className="f full">Fish Audio voice ID<input value={f.reference_id ?? ""} onChange={(e) => setF({ ...f, reference_id: e.target.value })} placeholder="Paste a reference ID" /></label>
-            <label className="f">Speed <span className="hint">0.5 to 2</span><input type="number" step="0.1" min="0.5" max="2" value={f.speed ?? 1} onChange={(e) => setF({ ...f, speed: Number(e.target.value) })} /></label>
-            <label className="f">Language<select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{[["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["ta-en", "Tamil + English"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            <label className="f">Audio format<select value={f.audio_format} onChange={(e) => setF({ ...f, audio_format: e.target.value })}>{["mp3", "wav", "opus"].map((l) => <option key={l}>{l}</option>)}</select></label>
-            <label className="f full">Greeting<input value={f.greeting ?? ""} onChange={(e) => setF({ ...f, greeting: e.target.value })} /></label>
+    <div className="vx">
+      <header className="vx-hero">
+        <div className={`vx-orb ${busy ? "talking" : ""}`} aria-hidden="true"><i /><i /><i /><b /></div>
+        <div className="vx-hero-text">
+          <h2>Voice</h2>
+          <p>Choose how Violet sounds. Audio is made when you ask for it. Live phone calls aren’t available yet.</p>
+          <div className="vx-pills">
+            <span className={`pill ${data.tts_configured ? "ok" : "warn"}`}><span className="dot" />Speech: {data.tts_configured ? "ready" : "not set up"}</span>
+            <span className={`pill ${data.stt_configured ? "ok" : "warn"}`}><span className="dot" />Listening: {data.stt_configured ? "ready" : "not set up"}</span>
           </div>
-          <div className="row" style={{ marginTop: 18 }}><button className="btn" onClick={save}>Save voice</button></div>
+        </div>
+      </header>
+
+      <div className="vx-grid">
+        <section className="vx-card">
+          <h3>Voice settings</h3>
+          <div className="vx-fields">
+            <label className="vx-field full">Fish Audio voice ID<input value={f.reference_id ?? ""} onChange={(e) => setF({ ...f, reference_id: e.target.value })} placeholder="Paste a reference ID" /></label>
+            <label className="vx-field">Speed<span className="hint">0.5 to 2</span><input type="number" step="0.1" min="0.5" max="2" value={f.speed ?? 1} onChange={(e) => setF({ ...f, speed: Number(e.target.value) })} /></label>
+            <label className="vx-field">Language<select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{[["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["ta-en", "Tamil + English"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <label className="vx-field">Audio format<select value={f.audio_format} onChange={(e) => setF({ ...f, audio_format: e.target.value })}>{["mp3", "wav", "opus"].map((l) => <option key={l}>{l}</option>)}</select></label>
+            <label className="vx-field full">Greeting<input value={f.greeting ?? ""} onChange={(e) => setF({ ...f, greeting: e.target.value })} /></label>
+          </div>
+          <div className="vx-actions"><button className="btn" onClick={save}>Save voice</button></div>
         </section>
-        <section className="card">
-          <h3 style={{ marginBottom: 12 }}>Try it</h3>
-          <div className="row"><input aria-label="Text to speak" value={text} onChange={(e) => setText(e.target.value)} /><button className="btn" disabled={busy || !text.trim()} onClick={test}><Icon name="mic" />{busy ? "Generating…" : "Speak"}</button></div>
-          {url && <audio controls src={url} autoPlay style={{ width: "100%", marginTop: 14 }} />}
+
+        <section className="vx-card">
+          <h3>Try it</h3>
+          <div className={`vx-wave ${busy ? "live" : ""}`} aria-hidden="true">{Array.from({ length: 28 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.09}s` }} />)}</div>
+          <label className="vx-field full">What should Violet say?<textarea rows={3} aria-label="Text to speak" value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <div className="vx-actions"><button className="btn" disabled={busy || !text.trim()} onClick={test}><Icon name="mic" />{busy ? "Generating…" : "Speak"}</button></div>
+          {url && <audio controls src={url} autoPlay className="vx-audio" />}
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -478,6 +631,7 @@ export function Settings({ ws, onCreated, theme, setTheme }: P & { onCreated: ()
           <div className="seg" role="group" aria-label="Theme">
             {([["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const).map(([k, l]) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{l}</button>)}
           </div>
+          <MotionToggle />
         </section>
         <form className="card stack" onSubmit={async (e) => { e.preventDefault(); try { await api("/workspaces", { body: { name, kind } }); setName(""); toast("Workspace created"); onCreated(); } catch (x) { toast(msg(x), true); } }}>
           <h3>New workspace</h3>
@@ -494,5 +648,391 @@ export function Settings({ ws, onCreated, theme, setTheme }: P & { onCreated: ()
         </form>
       </div>
     </>
+  );
+}
+
+/* ───────────────────────── Contacts ───────────────────────── */
+type ContactT = { id: string; name: string; email: string | null; phone: string | null; notes: string | null; lead_status: string | null };
+const LEADS = [["", "No status"], ["new", "New"], ["qualified", "Qualified"], ["follow_up", "Follow up"], ["won", "Won"], ["lost", "Lost"]] as const;
+type ContactForm = { name: string; email: string; phone: string; lead_status: string };
+const EMPTY_FORM: ContactForm = { name: "", email: "", phone: "", lead_status: "" };
+
+export function Contacts({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<ContactT[]>("/contacts", ws);
+  const [q, setQ] = useState("");
+  const [form, setForm] = useState<ContactForm>(EMPTY_FORM);
+  const [editing, setEditing] = useState<string | null>(null);
+  const run = async (f: () => Promise<unknown>, ok?: string) => {
+    try { await f(); if (ok) toast(ok); await reload(); } catch (x) { toast(msg(x), true); }
+  };
+  const payload = (f: ContactForm) => ({
+    name: f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, lead_status: f.lead_status || null,
+  });
+  const needle = q.trim().toLowerCase();
+  const shown = (data ?? []).filter((c) => !needle || [c.name, c.email ?? "", c.phone ?? ""].some((v) => v.toLowerCase().includes(needle)));
+  const startEdit = (c: ContactT) => { setEditing(c.id); setForm({ name: c.name, email: c.email ?? "", phone: c.phone ?? "", lead_status: c.lead_status ?? "" }); };
+  const reset = () => { setEditing(null); setForm(EMPTY_FORM); };
+
+  return (
+    <>
+      <PageHead title="Contacts" sub="People and leads you work with. Violet can look them up when you ask.">
+        <input aria-label="Search contacts" placeholder="Search name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+      </PageHead>
+      <div className="stack">
+        <form className="quick" onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (!form.name.trim()) return;
+          const body = payload(form);
+          void run(async () => {
+            if (editing) await api(`/contacts/${editing}`, { method: "PATCH", body, workspaceId: ws.id });
+            else await api("/contacts", { body, workspaceId: ws.id });
+            reset();
+          }, editing ? "Contact updated" : "Contact added");
+        }}>
+          <input aria-label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" />
+          <input aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email (optional)" />
+          <input aria-label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone (optional)" />
+          <select aria-label="Lead status" value={form.lead_status} onChange={(e) => setForm({ ...form, lead_status: e.target.value })}>
+            {LEADS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <button className="btn" disabled={!form.name.trim()}><Icon name="plus" />{editing ? "Save contact" : "Add contact"}</button>
+          {editing && <button type="button" className="btn quiet" onClick={reset}>Cancel</button>}
+        </form>
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={56} n={3} />}
+        {shown.map((c) => (
+          <div className="item" key={c.id}>
+            <div className="grow">
+              <button className="btn quiet sm" style={{ justifyContent: "flex-start", padding: 0 }} onClick={() => startEdit(c)} aria-label={`Edit ${c.name}`}>
+                <span className="t">{c.name}</span>
+              </button>
+              <div className="muted small">{[c.email, c.phone].filter(Boolean).join(" · ") || "No contact details"}</div>
+            </div>
+            {c.lead_status && <span className="due">{LEADS.find(([k]) => k === c.lead_status)?.[1] ?? c.lead_status}</span>}
+            <span className="actions">
+              <button className="btn quiet danger sm icon" aria-label={`Delete ${c.name}`}
+                onClick={() => run(async () => { await api(`/contacts/${c.id}`, { method: "DELETE", workspaceId: ws.id }); if (editing === c.id) reset(); }, "Contact deleted")}>
+                <Icon name="trash" />
+              </button>
+            </span>
+          </div>
+        ))}
+        {data && shown.length === 0 && (
+          <Empty icon="users" title={needle ? "No matches" : "No contacts yet"}>{needle ? "Try a different search." : "Add someone above to get started."}</Empty>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Analytics ───────────────────────── */
+type AnalyticsT = {
+  tasks: { open: number; done: number };
+  contacts: { total: number; by_status: Record<string, number> };
+  usage_30d: { kind: string; units: number; calls: number }[];
+};
+const KIND_LABEL: Record<string, string> = { llm: "Assistant replies", tts: "Voice output", stt: "Voice input" };
+
+export function Analytics({ ws }: P) {
+  const { data, err } = useLoad<AnalyticsT>("/analytics", ws);
+  const totalTasks = (data?.tasks.open ?? 0) + (data?.tasks.done ?? 0);
+  const donePct = totalTasks ? Math.round(((data?.tasks.done ?? 0) / totalTasks) * 100) : 0;
+  const statuses = data ? Object.entries(data.contacts.by_status) : [];
+  const maxStatus = Math.max(1, ...statuses.map(([, n]) => n));
+  const maxUsage = Math.max(1, ...(data?.usage_30d ?? []).map((u) => u.units));
+  return (
+    <>
+      <PageHead title="Analytics" sub="Your tasks, contacts and assistant usage. Usage covers the last 30 days." />
+      <div className="stack">
+        {err && <div className="err" role="alert">{err}</div>}
+        {!data && !err && <Skeleton h={120} n={2} />}
+        {data && (
+          <>
+            <div className="stat-row">
+              <div className="stat"><div className="muted small">Open tasks</div><div className="stat-n">{data.tasks.open}</div></div>
+              <div className="stat"><div className="muted small">Tasks done</div><div className="stat-n">{data.tasks.done}</div><div className="muted small">{donePct}% complete</div></div>
+              <div className="stat"><div className="muted small">Contacts</div><div className="stat-n">{data.contacts.total}</div></div>
+            </div>
+
+            <div className="panel">
+              <h3 className="panel-h">Contacts by lead status</h3>
+              {statuses.length === 0 && <div className="muted small">No contacts yet.</div>}
+              {statuses.map(([k, n]) => (
+                <div className="bar-row" key={k}>
+                  <span className="bar-label">{LEADS.find(([v]) => v === k)?.[1] ?? (k === "none" ? "No status" : k)}</span>
+                  <span className="bar-track"><span className="bar-fill" style={{ width: `${(n / maxStatus) * 100}%` }} /></span>
+                  <span className="bar-n">{n}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="panel">
+              <h3 className="panel-h">Usage, last 30 days</h3>
+              {data.usage_30d.length === 0 && <div className="muted small">No assistant or voice activity yet.</div>}
+              {data.usage_30d.map((u) => (
+                <div className="bar-row" key={u.kind}>
+                  <span className="bar-label">{KIND_LABEL[u.kind] ?? u.kind}</span>
+                  <span className="bar-track"><span className="bar-fill" style={{ width: `${(u.units / maxUsage) * 100}%` }} /></span>
+                  <span className="bar-n">{u.calls} runs</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ───────────────────────── Calendar ───────────────────────── */
+type CalEvent = { id: string; title: string; notes: string | null; starts_at: string; ends_at: string | null };
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+
+export function Calendar({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<CalEvent[]>("/calendar", ws);
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(todayIso());
+  const [start, setStart] = useState("09:00");
+  const [end, setEnd] = useState("");
+  const [notes, setNotes] = useState("");
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim() || !date || !start) return;
+    try {
+      const body = {
+        title: title.trim(), notes: notes.trim() || null,
+        starts_at: new Date(`${date}T${start}`).toISOString(),
+        ends_at: end ? new Date(`${date}T${end}`).toISOString() : null,
+      };
+      await api("/calendar", { method: "POST", body, workspaceId: ws.id });
+      setTitle(""); setNotes(""); setEnd(""); toast("Event added"); await reload();
+    } catch (x) { toast(msg(x), true); }
+  }
+  async function remove(id: string) {
+    try { await api(`/calendar/${id}`, { method: "DELETE", workspaceId: ws.id }); toast("Event removed"); await reload(); }
+    catch (x) { toast(msg(x), true); }
+  }
+
+  const byDay = new Map<string, CalEvent[]>();
+  for (const ev of data ?? []) {
+    const k = new Date(ev.starts_at).toDateString();
+    byDay.set(k, [...(byDay.get(k) ?? []), ev]);
+  }
+
+  return (
+    <>
+      <PageHead title="Calendar" sub="Your events, kept inside Violet. Add one below." />
+      <form className="card tk-add" onSubmit={add} style={{ flexWrap: "wrap", gap: 8 }}>
+        <input aria-label="Event title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Event title" maxLength={200} />
+        <input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input aria-label="Start time" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+        <input aria-label="End time" type="time" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="End (optional)" />
+        <input aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" maxLength={2000} />
+        <button className="btn" disabled={!title.trim() || !date || !start}><Icon name="plus" />Add event</button>
+      </form>
+
+      {err && <div className="err" role="alert">{err}</div>}
+      {!data && !err && <Skeleton h={56} n={3} />}
+      {data && data.length === 0 && <Empty icon="calendar" title="Nothing scheduled">Add an event above. It will show up here, grouped by day.</Empty>}
+
+      {data && [...byDay.entries()].map(([day, evs]) => (
+        <section className="tk-group" key={day} aria-label={day}>
+          <h3 className="tk-group-h">{new Date(day).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}<span>{evs.length}</span></h3>
+          <ul className="tk-list">
+            {evs.map((ev) => (
+              <li key={ev.id} className="tk-row">
+                <div className="grow">
+                  <div style={{ fontWeight: 600 }}>{ev.title}</div>
+                  <div className="muted small">
+                    {fmtTime(ev.starts_at)}{ev.ends_at ? ` – ${fmtTime(ev.ends_at)}` : ""}{ev.notes ? ` · ${ev.notes}` : ""}
+                  </div>
+                </div>
+                <button className="btn quiet icon sm" aria-label={`Delete ${ev.title}`} onClick={() => void remove(ev.id)}><Icon name="trash" /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/* ───────────────────────── Automations ───────────────────────── */
+type Auto = { id: string; name: string; command: string; tz: string; hour: number; minute: number; enabled: boolean; last_run_at: string | null; last_result: string | null };
+
+export function Automations({ ws }: P) {
+  const toast = useToast();
+  const { data, err, reload } = useLoad<Auto[]>("/automations", ws);
+  const [name, setName] = useState("");
+  const [command, setCommand] = useState("show tasks");
+  const [time, setTime] = useState("08:00");
+  const tz = (typeof Intl !== "undefined" && Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const [h, m] = time.split(":").map(Number);
+    try {
+      await api("/automations", { method: "POST", body: { name: name.trim(), command: command.trim(), tz, hour: h, minute: m }, workspaceId: ws.id });
+      setName(""); toast("Automation saved"); await reload();
+    } catch (x) { toast(msg(x), true); }
+  }
+  async function toggle(a: Auto) {
+    try { await api(`/automations/${a.id}`, { method: "PATCH", body: { enabled: !a.enabled }, workspaceId: ws.id }); await reload(); }
+    catch (x) { toast(msg(x), true); }
+  }
+  async function runNow(a: Auto) {
+    try {
+      const r = await api<{ result: string }>(`/automations/${a.id}/run`, { method: "POST", workspaceId: ws.id });
+      toast(r.result.slice(0, 120)); await reload();
+    } catch (x) { toast(msg(x), true); }
+  }
+  async function remove(a: Auto) {
+    try { await api(`/automations/${a.id}`, { method: "DELETE", workspaceId: ws.id }); toast("Automation deleted"); await reload(); }
+    catch (x) { toast(msg(x), true); }
+  }
+
+  return (
+    <>
+      <PageHead title="Automations" sub="Run a chat command every day at a set time, such as “show tasks” each morning." />
+      <form className="card tk-add" onSubmit={add} style={{ flexWrap: "wrap", gap: 8 }}>
+        <input aria-label="Automation name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Morning list" maxLength={120} />
+        <input aria-label="Command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="show tasks" maxLength={500} />
+        <input aria-label="Run time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        <span className="muted small">{tz}</span>
+        <button className="btn" disabled={!name.trim() || !command.trim()}><Icon name="plus" />Save automation</button>
+      </form>
+
+      {err && <div className="err" role="alert">{err}</div>}
+      {!data && !err && <Skeleton h={56} n={2} />}
+      {data && data.length === 0 && <Empty icon="bolt" title="No automations yet">Try “show tasks” at 08:00 to get your list every morning.</Empty>}
+
+      {data && data.length > 0 && (
+        <ul className="tk-list">
+          {data.map((a) => (
+            <li key={a.id} className={`tk-row ${a.enabled ? "" : "is-done"}`}>
+              <div className="grow">
+                <div style={{ fontWeight: 600 }}>{a.name} <span className="muted small">· “{a.command}”</span></div>
+                <div className="muted small">
+                  Daily at {pad2(a.hour)}:{pad2(a.minute)} ({a.tz}){a.last_run_at ? ` · last ran ${fmtDate(a.last_run_at)} ${fmtTime(a.last_run_at)}` : " · not run yet"}
+                </div>
+                {a.last_result && <div className="small" style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{a.last_result}</div>}
+              </div>
+              <button className="btn quiet sm" aria-pressed={a.enabled} onClick={() => void toggle(a)}>{a.enabled ? "Pause" : "Resume"}</button>
+              <button className="btn quiet sm" onClick={() => void runNow(a)}>Run now</button>
+              <button className="btn quiet icon sm" aria-label={`Delete ${a.name}`} onClick={() => void remove(a)}><Icon name="trash" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/* ───────────────────────── Agents ───────────────────────── */
+type AgentRow = { id: string; name: string; instructions: string };
+
+export function Agents({ ws, go }: P & { go: Go }) {
+  const toast = useToast();
+  const [petMode] = useHuskyMode();
+  const { data, err, reload } = useLoad<AgentRow[]>("/agents", ws);
+  const [name, setName] = useState("");
+  const [instructions, setInstructions] = useState("");
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api("/agents", { method: "POST", body: { name: name.trim(), instructions: instructions.trim() }, workspaceId: ws.id });
+      setName(""); setInstructions(""); toast("Agent saved"); await reload();
+    } catch (x) { toast(msg(x), true); }
+  }
+  async function remove(a: AgentRow) {
+    try { await api(`/agents/${a.id}`, { method: "DELETE", workspaceId: ws.id }); toast("Agent deleted"); await reload(); }
+    catch (x) { toast(msg(x), true); }
+  }
+
+  return (
+    <>
+      <PageHead title="Agents" sub="Saved personas: a name and standing instructions. Open one to start a chat with those instructions." />
+      <section className="card" style={{ display: "grid", justifyItems: "center", padding: 16 }}>
+        <HuskyPet mode={petMode} mood="idle" size={220} />
+        <p className="muted small" style={{ margin: "6px 0 0" }}>Tap Violet to hear her bark.</p>
+      </section>
+      <form className="card tk-add" onSubmit={add} style={{ flexWrap: "wrap", gap: 8 }}>
+        <input aria-label="Agent name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Trip planner" maxLength={80} />
+        <input aria-label="Instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="How should this agent behave?" maxLength={4000} style={{ flex: 1, minWidth: 240 }} />
+        <button className="btn" disabled={!name.trim() || !instructions.trim()}><Icon name="plus" />Save agent</button>
+      </form>
+
+      {err && <div className="err" role="alert">{err}</div>}
+      {!data && !err && <Skeleton h={56} n={2} />}
+      {data && data.length === 0 && <Empty icon="spark" title="No agents yet">Save a persona above, then open it in chat.</Empty>}
+
+      {data && data.length > 0 && (
+        <ul className="tk-list">
+          {data.map((a) => (
+            <li key={a.id} className="tk-row">
+              <div className="grow">
+                <div style={{ fontWeight: 600 }}>{a.name}</div>
+                <div className="muted small">{a.instructions}</div>
+              </div>
+              <button className="btn quiet sm" onClick={() => go("assistant", a.instructions)}><Icon name="chat" />Open in chat</button>
+              <button className="btn quiet icon sm" aria-label={`Delete ${a.name}`} onClick={() => void remove(a)}><Icon name="trash" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/* ───────────────────────── Calls ───────────────────────── */
+export function Calls({ ws }: P) {
+  const toast = useToast();
+  const [room, setRoom] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    setBusy(true);
+    try { const r = await api<{ url: string }>("/calls/room", { method: "POST", workspaceId: ws.id }); setRoom(r.url); }
+    catch (x) { toast(msg(x), true); } finally { setBusy(false); }
+  }
+  async function copy() {
+    if (!room) return;
+    try { await navigator.clipboard?.writeText(room); toast("Invite link copied"); }
+    catch { toast("Couldn't copy. Select the link and copy it.", true); }
+  }
+  return (
+    <>
+      <PageHead title="Calls" sub="Start a video or voice call. Share the invite link with anyone. Rooms end after two hours." />
+      <section className="card" style={{ padding: 20, display: "grid", gap: 12 }}>
+        {!room && <div><button className="btn" onClick={() => void start()} disabled={busy}><Icon name="phone" />{busy ? "Starting…" : "Start a call"}</button></div>}
+        {room && (
+          <>
+            <div className="row small">
+              <span className="grow muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{room}</span>
+              <button className="btn ghost sm" onClick={() => void copy()}>Copy invite link</button>
+              <button className="btn quiet sm" onClick={() => setRoom(null)}>End</button>
+            </div>
+            <iframe src={room} title="Violet call" allow="camera; microphone; fullscreen; display-capture; autoplay" style={{ width: "100%", height: 520, border: 0, borderRadius: 16 }} />
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+/* Animations: on by default, but the 3D model and husky stop when the OS asks for reduced motion. This overrides that. */
+function MotionToggle() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { try { setOn(localStorage.getItem("violet-motion") === "on"); } catch { /* storage blocked */ } }, []);
+  function set(v: boolean) { setOn(v); try { localStorage.setItem("violet-motion", v ? "on" : "off"); } catch { /* ignore */ } }
+  return (
+    <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
+      Enable animations even if my computer asks for reduced motion
+    </label>
   );
 }

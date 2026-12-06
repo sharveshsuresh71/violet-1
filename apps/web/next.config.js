@@ -18,14 +18,14 @@ const csp = [
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",
+  "frame-src 'self' https://*.daily.co",   // embedded Daily call window
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   ...(dev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
-const headers = [
-  { key: "Content-Security-Policy", value: csp },
+const sharedHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -33,10 +33,14 @@ const headers = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
 ];
+const headers = [{ key: "Content-Security-Policy", value: csp }, ...sharedHeaders];
 
 module.exports = {
   output: "standalone",
   poweredByHeader: false,
   async headers() { return [{ source: "/:path*", headers }]; },
-  async rewrites() { return [{ source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` }]; },
+  async rewrites() { return [
+    { source: "/api/health", destination: `${API}/health` },
+    { source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` },
+  ]; },
 };
