@@ -9,6 +9,7 @@ import { HuskyAvatar, HuskyPet, Orb, ToastProvider, useHuskyMode } from "./ui";
 import { Landing } from "./Landing";
 import { bark, loadSound, setSound, soundOn } from "./husky/sound";
 import { GasketStage } from "./model/GasketStage";
+import { CursorFollow } from "./CursorFollow";
 import { Agents, Analytics, Assistant, Automations, Calendar, Calls, Contacts, Knowledge, Memory, Overview, Settings, Tasks, Trust, Voice } from "./views";
 
 type NavItem = { id: string; label: string; icon: IconName; biz?: boolean; personal?: boolean };
@@ -345,7 +346,7 @@ export default function Home() {
           <button onClick={() => setPal(true)}><Icon name="search" />More</button>
         </nav>
       </div>
-      <div className="companion"><HuskyPet mode={mode} mood="idle" size={88} label="Violet, your husky companion" /><button className="snd" aria-label={snd ? "Mute Violet" : "Unmute Violet"} onClick={() => { setSound(!snd); setSnd(!snd); }}>{snd ? "🔊" : "🔇"}</button></div>
+      <CursorFollow><GasketStage /><button className="snd" aria-label={snd ? "Mute Violet" : "Unmute Violet"} onClick={() => { setSound(!snd); setSnd(!snd); }}>{snd ? "🔊" : "🔇"}</button></CursorFollow>
       {pal && <Palette cmds={cmds} onClose={() => setPal(false)} />}
     </ToastProvider>
   );
