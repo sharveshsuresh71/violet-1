@@ -1026,13 +1026,14 @@ export function Calls({ ws }: P) {
 
 /* Animations: on by default, but the 3D model and husky stop when the OS asks for reduced motion. This overrides that. */
 function MotionToggle() {
-  const [on, setOn] = useState(false);
-  useEffect(() => { try { setOn(localStorage.getItem("violet-motion") === "on"); } catch { /* storage blocked */ } }, []);
+  // Checked = animations on. Animations are on by default, so the box starts checked.
+  const [on, setOn] = useState(true);
+  useEffect(() => { try { setOn(localStorage.getItem("violet-motion") !== "off"); } catch { /* storage blocked */ } }, []);
   function set(v: boolean) { setOn(v); try { localStorage.setItem("violet-motion", v ? "on" : "off"); } catch { /* ignore */ } }
   return (
     <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
       <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
-      Enable animations even if my computer asks for reduced motion
+      Animate Violet and the 3D pets
     </label>
   );
 }

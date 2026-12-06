@@ -17,8 +17,9 @@ export function GasketStage() {
     const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
     const onMove = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
-      pointer.x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
-      pointer.y = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+      // Clamped: a pointer far outside the panel must not swing the head past its natural range.
+      pointer.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1));
+      pointer.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1));
     };
     let cleanup = () => {};
 
@@ -80,6 +81,7 @@ export function GasketStage() {
 
       // Rigged figure: loop idle, and play the one-shot play clip when tapped.
       let mixer: T.AnimationMixer | null = null;
+      let idleAct: T.AnimationAction | null = null;
       let playAct: T.AnimationAction | null = null;
       let lastNow = 0;
       const clips = gltf.animations ?? [];
@@ -87,8 +89,14 @@ export function GasketStage() {
       const playClip = clips.find((a) => /play/i.test(a.name));
       if (idleClip) {
         mixer = new THREE.AnimationMixer(model);
-        mixer.clipAction(idleClip).play();
-        if (playClip) { playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false; }
+        idleAct = mixer.clipAction(idleClip).play();
+        if (playClip) {
+          playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false;
+          // Blend back into idle when a play moment ends, so the move never snaps to the rest pose.
+          mixer.addEventListener("finished", (e) => {
+            if (playAct && idleAct && e.action === playAct) idleAct.reset().play().crossFadeFrom(playAct, 0.3, false);
+          });
+        }
       }
       // Measure the figure across its idle and play poses, not only the bind pose. The animated limbs swing
       // outside the bind-pose box, which is what was cropping the figure. Fit to the union, then recentre.
@@ -97,6 +105,7 @@ export function GasketStage() {
       if (mixer && idleClip) {
         const union = new THREE.Box3();
         const part = new THREE.Box3();
+        const v = new THREE.Vector3();
         const sample = (clip: T.AnimationClip) => {
           const N = 10;
           mixer!.stopAllAction();
@@ -118,6 +127,12 @@ export function GasketStage() {
               part.applyMatrix4(m.matrixWorld);
               union.union(part);
             });
+            // Bone joints move with the skin, so they belong in the posed extent too.
+            model.traverse((o) => {
+              const sk = o as T.SkinnedMesh;
+              if (!sk.isSkinnedMesh || !sk.skeleton) return;
+              for (const b of sk.skeleton.bones) { b.getWorldPosition(v); union.expandByPoint(v); }
+            });
           }
         };
         sample(idleClip);
@@ -132,12 +147,18 @@ export function GasketStage() {
         model.position.sub(bb.getCenter(new THREE.Vector3()));
       }
       s = 1.5 / (size.length() / 2);   // fit the bounding sphere, so no corner leaves the frame
-      const onTap = () => { playAct?.reset().play(); };
+      // A play moment blends the idle pose into the play clip; the finished listener blends back.
+      const playMoment = () => {
+        if (!playAct || !idleAct) return;
+        playAct.reset().play();
+        idleAct.crossFadeTo(playAct, 0.3, false);
+      };
+      const onTap = () => playMoment();
       let nextPlay = 7 + Math.random() * 5;   // seconds until the next unprompted play moment
       const autoPlay = (dt: number) => {
         if (!playAct) return;
         nextPlay -= dt;
-        if (nextPlay <= 0) { playAct.reset().play(); nextPlay = 4 + Math.random() * 4; }
+        if (nextPlay <= 0) { playMoment(); nextPlay = 4 + Math.random() * 4; }
       };
       el.addEventListener("pointerdown", onTap);
       pivot.scale.setScalar(s);
@@ -145,7 +166,7 @@ export function GasketStage() {
 
       // Keep the whole figure in frame: the bounding sphere (radius 1.5 after scaling) must fit both the
       // vertical and the horizontal field of view, so narrow phone canvases pull the camera back.
-      const SPHERE_R = 1.5 * 1.5;                  // 50% margin: idle and play poses swing limbs outside the bind-pose sphere
+      const SPHERE_R = 1.5 * 1.15 + 0.35;          // figure radius + 15% margin + the 0.3 side drift of the pivot
       const VFOV = THREE_FOV_HALF;
       const resize = () => {
         const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
@@ -153,7 +174,7 @@ export function GasketStage() {
         camera.aspect = w / h;
         const hHalf = Math.atan(Math.tan(VFOV) * camera.aspect);
         const halfFov = Math.min(VFOV, hHalf);
-        camera.position.set(0, 0.8, SPHERE_R / Math.sin(halfFov));
+        camera.position.set(0, 0.8, SPHERE_R / (Math.sin(halfFov) * 0.92));   // 0.92: the sphere stays inside the frame with room to spare
         camera.lookAt(0, 0, 0);
         camera.updateProjectionMatrix();
       };
@@ -171,13 +192,15 @@ export function GasketStage() {
         autoPlay(dt);
         mixer?.update(dt);
         const t = (now - t0) / 1000;
-        pointer.sx += (pointer.x - pointer.sx) * 0.04;
-        pointer.sy += (pointer.y - pointer.sy) * 0.04;
-        pivot.rotation.y = t * 0.32 + pointer.sx * 0.55;           // slow turn, pulled by the cursor
-        pivot.rotation.x = -0.18 + pointer.sy * 0.22 + Math.sin(t * 0.6) * 0.035;
+        // Frame-rate independent smoothing toward the cursor, so 60 Hz and 120 Hz screens move the same way.
+        const follow = 1 - Math.exp(-dt * 5);
+        pointer.sx += (pointer.x - pointer.sx) * follow;
+        pointer.sy += (pointer.y - pointer.sy) * follow;
+        pivot.rotation.y = t * 0.32 + pointer.sx * 0.45;           // slow turn, pulled by the cursor
+        pivot.rotation.x = -0.18 + pointer.sy * 0.18 + Math.sin(t * 0.6) * 0.035;
         pivot.rotation.z = Math.sin(t * 0.45) * 0.03;
         pivot.position.y = Math.sin(t * 0.9) * 0.09;                 // float
-        pivot.position.x = Math.sin(t * 0.3) * 0.55;                 // drifts side to side on its own, guiding the eye
+        pivot.position.x = Math.sin(t * 0.3) * 0.3;                  // drifts side to side, kept inside the fit
         renderer.render(scene, camera);
       };
       if (reduce) renderer.render(scene, camera);
