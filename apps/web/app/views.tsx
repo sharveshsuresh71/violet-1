@@ -358,7 +358,7 @@ export function Tasks({ ws }: P) {
   const counts = { open: open.length, today: dueToday.length, late: overdue.length, done: done.length };
 
   return (
-    <div className="tk">
+    <div className="tk halden">
       <PageHead title="Tasks" sub="Plan the day. Add a task here, or tell Violet “/task …” in the assistant." >
         <div className="seg" role="group" aria-label="Show">
           {([["open", "Open"], ["done", "Done"], ["all", "All"]] as const).map(([k, l]) => (

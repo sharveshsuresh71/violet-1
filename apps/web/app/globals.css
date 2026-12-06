@@ -589,3 +589,17 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
   :root[data-ui="studio"] .studio-on { background-size: 140% 140%; animation: sx-drift 22s ease-in-out infinite alternate; }
 }
 @keyframes sx-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+
+/* Halden look for the Tasks page: near-black stage, condensed serif title, frosted glass panels.
+   Scoped to .halden so no other page changes. The page keeps its tint (translucent, so it shows through). */
+.halden { color: #f3e6da; background: radial-gradient(60% 50% at 85% 0%, rgba(224,161,73,.14), transparent 70%), rgba(11,10,9,.72); border-radius: 24px; padding: 28px; border: 1px solid rgba(243,230,218,.08); }
+.halden h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(64px, 9vw, 128px); letter-spacing: -0.02em; line-height: 1; color: #f3e6da; display: inline-block; white-space: nowrap; transform: scaleX(.66); transform-origin: 0 50%; }
+.halden h1 + * { margin-top: 0; }
+.halden p, .halden .sub { color: rgba(243,230,218,.72); }
+.halden .seg { background: rgba(243,230,218,.06); border-radius: 99px; padding: 4px; border: 1px solid rgba(243,230,218,.1); }
+.halden .seg button { border-radius: 99px; color: rgba(243,230,218,.7); }
+.halden .seg button[aria-pressed="true"] { background: #fbf3ea; color: #1a120d; }
+.halden .tk-stats > *, .halden .card, .halden .tk-list, .halden .tk-row, .halden .tk-group { background: rgba(30,22,17,.62); border: 1px solid rgba(243,230,218,.09); backdrop-filter: blur(18px) saturate(1.2); border-radius: 18px; }
+.halden input, .halden select, .halden textarea { background: rgba(243,230,218,.05); border: 1px solid rgba(243,230,218,.12); color: #f3e6da; border-radius: 12px; }
+.halden input::placeholder { color: rgba(243,230,218,.45); }
+.halden button.primary, .halden .btn.primary { background: #4a22c9; color: #fff; border-radius: 99px; }
