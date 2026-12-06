@@ -137,7 +137,7 @@ export function GasketStage() {
       const autoPlay = (dt: number) => {
         if (!playAct) return;
         nextPlay -= dt;
-        if (nextPlay <= 0) { playAct.reset().play(); nextPlay = 7 + Math.random() * 5; }
+        if (nextPlay <= 0) { playAct.reset().play(); nextPlay = 4 + Math.random() * 4; }
       };
       el.addEventListener("pointerdown", onTap);
       pivot.scale.setScalar(s);
