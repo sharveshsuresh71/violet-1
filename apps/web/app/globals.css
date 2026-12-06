@@ -336,11 +336,11 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 .mode-switch button[aria-checked="true"] { background: var(--violet); color: var(--on-violet); }
 .pet-reply { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--violet-soft); white-space: pre-wrap; line-height: 1.5; animation: pop .25s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(.98); } }
-.auth-art .auth-pet { position: absolute; right: -4%; bottom: -2%; width: min(40vw, 520px); aspect-ratio: 1; z-index: 0; }
+.auth-art .auth-pet { position: absolute; right: -2%; bottom: 6%; width: min(42vw, 560px); aspect-ratio: 1; z-index: 0; }
 .auth-art .auth-pet .husky-canvas { width: 100%; height: 100%; }
 .empty-chat .husky-canvas { margin: -10px auto -18px; }
 @media (max-width: 980px) { .hero { grid-template-columns: 1fr; } .pet-stage { max-width: 340px; margin: 0 auto; } }
-@media (max-width: 820px) { .auth-art .auth-pet { width: 220px; right: -2%; bottom: -4%; } }
+@media (max-width: 820px) { .auth-art .auth-pet { width: 240px; right: 0; bottom: 0; } }
 
 /* ───────── v0.3 UI upgrade: loading screen, auth, dashboard polish ───────── */
 .splash { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 18px; color: #fff; background: radial-gradient(60% 50% at 50% 42%, #7c4dff 0%, transparent 70%), #1b0f45; }
@@ -459,8 +459,6 @@ button.stat:hover { border-color: var(--violet); transform: translateY(-2px); }
 
 /* ───────── Sign-in: the gasket viewer ───────── */
 .auth-art .gasket-stage { width: 100%; height: 100%; }
-.auth-art .auth-pet { width: min(42vw, 560px); aspect-ratio: 1; right: -2%; bottom: 6%; }
-@media (max-width: 820px) { .auth-art .auth-pet { width: 240px; right: 0; bottom: 0; } }
 
 /* ───────── Voice page ───────── */
 .vx { display: grid; gap: 20px; }
