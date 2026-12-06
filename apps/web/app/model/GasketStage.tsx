@@ -177,6 +177,7 @@ export function GasketStage() {
         pivot.rotation.x = -0.18 + pointer.sy * 0.22 + Math.sin(t * 0.6) * 0.035;
         pivot.rotation.z = Math.sin(t * 0.45) * 0.03;
         pivot.position.y = Math.sin(t * 0.9) * 0.09;                 // float
+        pivot.position.x = Math.sin(t * 0.3) * 0.55;                 // drifts side to side on its own, guiding the eye
         renderer.render(scene, camera);
       };
       if (reduce) renderer.render(scene, camera);
