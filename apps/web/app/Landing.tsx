@@ -137,6 +137,30 @@ export function Landing({ onAuth }: { onAuth: (m: "login" | "register") => void 
             });
           }
         }
+        // Size the hero from the animated extent (idle and walk), not the rest pose, so the big v2 rig fits the frame.
+        if (mixer) {
+          const union = new THREE.Box3(); const part = new THREE.Box3();
+          const walkC = gltf.animations.find((a) => /walk/i.test(a.name));
+          for (const clip of [idleClip, walkC].filter(Boolean) as import("three").AnimationClip[]) {
+            mixer.stopAllAction(); mixer.clipAction(clip).play();
+            for (let i = 0; i <= 8; i++) {
+              mixer.setTime(clip.duration * (i / 8));
+              model.updateMatrixWorld(true);
+              model.traverse((o) => {
+                const m = o as import("three").Mesh & import("three").SkinnedMesh;
+                if (!m.isMesh) return;
+                if (m.isSkinnedMesh) { m.skeleton?.update(); m.computeBoundingBox(); part.copy(m.boundingBox!); }
+                else { m.geometry.computeBoundingBox(); part.copy(m.geometry.boundingBox!); }
+                part.applyMatrix4(m.matrixWorld); union.union(part);
+              });
+            }
+          }
+          mixer.stopAllAction(); mixer.clipAction(idleClip!).play();
+          if (!union.isEmpty()) {
+            modelH = union.getSize(new THREE.Vector3()).y || modelH;
+            model.position.sub(union.getCenter(new THREE.Vector3()));
+          }
+        }
         const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         model.traverse((o) => {
           const m = (o as import("three").Mesh).material as import("three").MeshStandardMaterial | undefined;
