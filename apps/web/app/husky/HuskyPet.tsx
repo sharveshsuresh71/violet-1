@@ -27,7 +27,8 @@ export function HuskyPet({ mode, mood = "idle", size = 240, interactive = true, 
   useEffect(() => {
     const canvas = cv.current; if (!canvas) return;
     let dead = false, ro: ResizeObserver | null = null;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches && localStorage.getItem("violet-motion") !== "on";
+    // Animate by default. Only the Motion toggle set to "off" freezes the pet.
+    const reduce = localStorage.getItem("violet-motion") === "off";
 
     mountHusky(canvas, { ...live.current, reduce }).then((c) => {
       if (dead) { c.dispose(); return; }

@@ -275,9 +275,11 @@ export async function mountHusky(
     // Unprompted play moments.
     autoT -= dt;
     if (autoT <= 0) {
-      if (tMood === "happy" || Math.random() < 0.5) playT = 0;
-      else if (walkA && playT >= PLAY_LEN) startOverride(walkA, 3.5);
-      autoT = 8 + Math.random() * 12;
+      const roll = Math.random();
+      if (tMood === "happy" || roll < 0.4) playT = 0;
+      else if (walkA && playT >= PLAY_LEN && roll < 0.7) startOverride(walkA, 3.5);
+      else if (barkA && playT >= PLAY_LEN) startOverride(barkA, barkA.getClip().duration);
+      autoT = 4 + Math.random() * 5;   // keep it lively: a new move every 4-9 seconds
     }
     if (playT < PLAY_LEN) playT = Math.min(PLAY_LEN, playT + dt);
     const playing = playT < PLAY_LEN;
