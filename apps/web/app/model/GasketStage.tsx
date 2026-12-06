@@ -75,11 +75,6 @@ export function GasketStage() {
           if (sm && "envMapIntensity" in sm) sm.envMapIntensity = 1.0;
         }
       });
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      model.position.sub(center);
-      const s = 1.5 / (size.length() / 2);   // fit the bounding sphere, so no corner leaves the frame
       pivot.add(model);
 
       // Rigged figure: loop idle, and play the one-shot play clip when tapped.
@@ -94,6 +89,48 @@ export function GasketStage() {
         mixer.clipAction(idleClip).play();
         if (playClip) { playAct = mixer.clipAction(playClip); playAct.setLoop(THREE.LoopOnce, 1); playAct.clampWhenFinished = false; }
       }
+      // Measure the figure across its idle and play poses, not only the bind pose. The animated limbs swing
+      // outside the bind-pose box, which is what was cropping the figure. Fit to the union, then recentre.
+      const size = new THREE.Vector3();
+      let s = 1;
+      if (mixer && idleClip) {
+        const union = new THREE.Box3();
+        const part = new THREE.Box3();
+        const sample = (clip: T.AnimationClip) => {
+          const N = 10;
+          mixer!.stopAllAction();
+          mixer!.clipAction(clip).play();
+          for (let i = 0; i <= N; i++) {
+            mixer!.setTime(clip.duration * (i / N));
+            model.updateMatrixWorld(true);
+            model.traverse((o) => {
+              const m = o as T.Mesh & T.SkinnedMesh;
+              if (!m.isMesh) return;
+              if (m.isSkinnedMesh) {
+                m.skeleton?.update();
+                m.computeBoundingBox();
+                part.copy(m.boundingBox!);
+              } else {
+                m.geometry.computeBoundingBox();
+                part.copy(m.geometry.boundingBox!);
+              }
+              part.applyMatrix4(m.matrixWorld);
+              union.union(part);
+            });
+          }
+        };
+        sample(idleClip);
+        if (playClip) sample(playClip);
+        mixer.stopAllAction();
+        mixer.clipAction(idleClip).play();
+        union.getSize(size);
+        model.position.sub(union.getCenter(new THREE.Vector3()));
+      } else {
+        const bb = new THREE.Box3().setFromObject(model);
+        bb.getSize(size);
+        model.position.sub(bb.getCenter(new THREE.Vector3()));
+      }
+      s = 1.5 / (size.length() / 2);   // fit the bounding sphere, so no corner leaves the frame
       const onTap = () => { playAct?.reset().play(); };
       let nextPlay = 7 + Math.random() * 5;   // seconds until the next unprompted play moment
       const autoPlay = (dt: number) => {
