@@ -257,6 +257,8 @@ export default function Home() {
     if (studio) document.documentElement.style.setProperty("--sx-bg", SX_BG[sxIdx % SX_BG.length]);
     else document.documentElement.style.removeProperty("--sx-bg");
   }, [studio, sxIdx]);
+  // Every page gets its own tint, in every UI mode.
+  useEffect(() => { document.documentElement.style.setProperty("--page-tint", SX_BG[sxIdx % SX_BG.length]); }, [sxIdx]);
   if (me === undefined) return <Splash />;
   if (me === null) return auth ? <AuthForm initial={auth} onBack={() => setAuth(null)} onDone={load} /> : <Landing onAuth={setAuth} />;
   if (!ws) return <div style={{ padding: 40 }}>No workspace available. Create one in Settings.</div>;
