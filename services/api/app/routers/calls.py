@@ -1,35 +1,28 @@
+"""Free Jitsi Meet room creation; no Daily.co account or API key required."""
 import secrets
-import time
-import httpx
+import os
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException
-from ..config import get_settings
 from ..deps import Ctx, writer
 from ..security import rate_limit
 
 router = APIRouter(prefix="/calls", tags=["calls"])
-DAILY_ROOMS = "https://api.daily.co/v1/rooms"
-ROOM_LIFETIME_SECONDS = 2 * 60 * 60   # rooms expire after 2 hours
+DEFAULT_JITSI_BASE_URL = "https://meet.jit.si"
 
+def _jitsi_base_url() -> str:
+    raw = os.getenv("JITSI_BASE_URL", DEFAULT_JITSI_BASE_URL).strip().rstrip("/")
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.path not in ("", "/"):
+        raise HTTPException(503, "JITSI_BASE_URL must be an HTTPS origin")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise HTTPException(503, "JITSI_BASE_URL must be a plain HTTPS origin")
+    return raw
 
 @router.post("/room", dependencies=[Depends(rate_limit)])
 async def create_room(ctx: Ctx = Depends(writer)):
-    """Creates a Daily call room with an unguessable name that ends itself after two hours."""
-    key = get_settings().daily_api_key
-    if not key:
-        raise HTTPException(503, "Calls are not set up yet: DAILY_API_KEY is missing on the API host")
-    body = {
-        "name": "violet-" + secrets.token_hex(8),
-        "properties": {"exp": int(time.time()) + ROOM_LIFETIME_SECONDS, "eject_at_room_exp": True, "enable_chat": True},
-    }
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(DAILY_ROOMS, json=body, headers={"Authorization": f"Bearer {key}"})
-    except httpx.HTTPError:
-        raise HTTPException(502, "Daily is unreachable right now")
-    if r.status_code >= 400:
-        raise HTTPException(502, f"Daily returned HTTP {r.status_code}")
-    url = r.json().get("url")
-    if not url:
-        raise HTTPException(502, "Daily returned no room link")
-    ctx.audit("call.room_created", "call", body["name"]); ctx.db.commit()
-    return {"url": url}
+    """Return a difficult-to-guess Jitsi room URL without a provider API key."""
+    room_name = "Violet-" + secrets.token_urlsafe(18).replace("-", "").replace("_", "")
+    url = f"{_jitsi_base_url()}/{room_name}"
+    ctx.audit("call.room_created", "call", room_name)
+    ctx.db.commit()
+    return {"url": url, "provider": "jitsi"}

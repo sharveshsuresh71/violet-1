@@ -1,55 +1,78 @@
-"""Command engine for the dashboard command bar and chat.
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from ..commands import HELP, Parsed, parse
+from ..deps import Ctx, writer
+from ..models import MemoryEntry, Task
+from ..security import rate_limit
 
-Only REAL, local, workspace-scoped actions are executed (tasks, memory, navigation, mode). Nothing here reaches
-external systems. Anything not recognised returns None so the caller can hand it to the AI assistant."""
-import re
-from dataclasses import dataclass
-
-MAX_ARG = 300
-_PAGES = {"home": "overview", "overview": "overview", "dashboard": "overview", "assistant": "assistant", "chat": "assistant",
-          "tasks": "tasks", "task": "tasks", "memory": "memory", "knowledge": "knowledge", "voice": "voice",
-          "trust": "trust", "security": "trust", "settings": "settings"}
+router = APIRouter(prefix="/commands", tags=["commands"])
 
 
-@dataclass(frozen=True)
-class Parsed:
-    name: str          # help | task | remember | list | done | go | mode
-    arg: str = ""
+class CmdIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
 
 
-_PATTERNS: list[tuple[str, re.Pattern]] = [
-    ("help", re.compile(r"^(?:/help|help|what can you do\??)$", re.I)),
-    ("list", re.compile(r"^(?:/tasks|what(?:'s| is) on my (?:list|plate)|(?:show|list|what(?:'s| is| are))\s+(?:me\s+)?(?:my\s+|the\s+)?(?:open\s+)?(?:tasks|to-?dos?|list)(?:\s+(?:on|for)\s+.*)?)\??$", re.I)),
-    ("done", re.compile(r"^(?:/done|(?:mark|complete|finish)(?:\s+task)?|done(?:\s+with)?)\s+(.+)$", re.I)),
-    ("task", re.compile(r"^(?:/task|add (?:a )?task(?: to)?|remind me to|new task|todo|to-?do)\s+(.+)$", re.I)),
-    ("remember", re.compile(r"^(?:/remember|remember(?: that)?)\s+(.+)$", re.I)),
-    ("mode", re.compile(r"^(?:(?:/mode|switch to|go|be)\s+)?(pup|puppy|big dog|big)\s+mode$|^(?:/mode|switch to|go|be)\s+(pup|puppy|big dog|big)$", re.I)),
-    ("go", re.compile(r"^(?:/go|go to|open|show me|take me to)\s+(?:the\s+|my\s+)?([a-z ]{2,20})$", re.I)),
-]
+class CmdOut(BaseModel):
+    handled: bool
+    reply: str = ""
+    mood: str = "idle"                 # drives the husky: idle | happy | thinking | sad
+    action: dict | None = None         # client-side navigation / mode change
 
 
-def parse(text: str) -> Parsed | None:
-    t = " ".join(text.strip().split())
-    if not t or len(t) > 2000:
-        return None
-    for name, rx in _PATTERNS:
-        m = rx.match(t)
-        if not m:
-            continue
-        arg = next((g for g in m.groups() if g), "").strip()[:MAX_ARG]
-        if name == "go":
-            page = _PAGES.get(arg.lower().rstrip("s") if arg.lower() not in _PAGES else arg.lower())
-            if not page:
-                return None      # "open the pod bay doors" is a question for the assistant, not a navigation
-            return Parsed("go", page)
-        if name == "mode":
-            return Parsed("mode", "pup" if arg.lower() in ("pup", "puppy") else "big")
-        if name in ("task", "remember", "done") and not arg:
-            return None
-        return Parsed(name, arg)
-    return None
+def _open_tasks(ctx: Ctx) -> list[Task]:
+    return list(ctx.db.scalars(select(Task).where(Task.workspace_id == ctx.workspace.id, Task.status == "open")
+                               .order_by(Task.created_at.desc()).limit(50)))
 
 
-HELP = ("I can: add a task (“remind me to call Priya”), save a memory (“remember I prefer mornings”), "
-        "list your tasks, complete one (“done 2” or “done call Priya”), open a page (“open tasks”), "
-        "or switch my size (“switch to pup mode” / “big dog mode”). Anything else I'll treat as a question for the assistant.")
+def execute(ctx: Ctx, p: Parsed) -> CmdOut:
+    """Runs one parsed command inside the caller's verified workspace."""
+    from datetime import datetime, timezone
+    if p.name == "help":
+        return CmdOut(handled=True, reply=HELP, mood="happy")
+    if p.name == "task":
+        t = Task(workspace_id=ctx.workspace.id, created_by=ctx.user.id, title=p.arg)
+        ctx.db.add(t); ctx.db.flush(); ctx.audit("task.created_via_command", "task", t.id); ctx.db.commit()
+        return CmdOut(handled=True, reply=f"Added task: {p.arg}", mood="happy", action={"type": "refresh"})
+    if p.name == "remember":
+        if ctx.workspace.kind != "personal":
+            return CmdOut(handled=True, reply="Memory is only available in personal workspaces.", mood="sad")
+        ctx.db.add(MemoryEntry(workspace_id=ctx.workspace.id, category="fact", content=p.arg, source="command"))
+        ctx.audit("memory.created_via_command"); ctx.db.commit()
+        return CmdOut(handled=True, reply="Saved to your memory. You can review or delete it on the Memory page.", mood="happy")
+    if p.name == "list":
+        ts = _open_tasks(ctx)
+        if not ts:
+            return CmdOut(handled=True, reply="Nothing open. You're all caught up.", mood="happy")
+        lines = "\n".join(f"{i}. {t.title}" for i, t in enumerate(ts[:10], 1))
+        return CmdOut(handled=True, reply=f"You have {len(ts)} open:\n{lines}", mood="idle")
+    if p.name == "done":
+        ts = _open_tasks(ctx)
+        target = None
+        if p.arg.isdigit():
+            i = int(p.arg)
+            target = ts[i - 1] if 1 <= i <= len(ts) else None
+        else:
+            hits = [t for t in ts if p.arg.lower() in t.title.lower()]
+            if len(hits) > 1:
+                return CmdOut(handled=True, reply=f"“{p.arg}” matches {len(hits)} tasks. Use the number from “show tasks”.", mood="thinking")
+            target = hits[0] if hits else None
+        if not target:
+            return CmdOut(handled=True, reply="I couldn't find that task. Say “show tasks” to see the numbers.", mood="sad")
+        target.status = "done"; target.completed_at = datetime.now(timezone.utc)
+        ctx.audit("task.completed_via_command", "task", target.id); ctx.db.commit()
+        return CmdOut(handled=True, reply=f"Done: {target.title}", mood="happy", action={"type": "refresh"})
+    if p.name == "go":
+        return CmdOut(handled=True, reply=f"Opening {p.arg}.", mood="idle", action={"type": "go", "view": p.arg})
+    if p.name == "mode":
+        return CmdOut(handled=True, reply="Woof! Big dog mode." if p.arg == "big" else "Pup mode on.", mood="happy",
+                      action={"type": "mode", "mode": p.arg})
+    return CmdOut(handled=False)
+
+
+@router.post("", response_model=CmdOut, dependencies=[Depends(rate_limit)])
+def run(body: CmdIn, ctx: Ctx = Depends(writer)):
+    p = parse(body.text)
+    if p is None:
+        return CmdOut(handled=False, mood="thinking")
+    return execute(ctx, p)

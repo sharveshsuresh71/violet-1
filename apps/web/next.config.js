@@ -18,7 +18,7 @@ const csp = [
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",
-  "frame-src 'self' https://*.daily.co",   // embedded Daily call window
+  "frame-src 'self' https://meet.jit.si https://*.jit.si",   // embedded Jitsi Meet call window
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",

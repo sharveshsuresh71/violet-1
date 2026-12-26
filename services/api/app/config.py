@@ -40,7 +40,6 @@ class Settings(BaseSettings):
     provider_timeout_seconds: float = 30.0
 
     fish_api_key: str | None = None
-    daily_api_key: str | None = None      # Daily.co REST key, server-side only; creates call rooms
     fish_base_url: str = "https://api.fish.audio"
     fish_model: str = "s1"
     fish_reference_id: str | None = None
