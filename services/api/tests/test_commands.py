@@ -1,4 +1,4 @@
-from app.commands import parse
+from app.command_parser import parse
 
 
 def test_parse_natural_and_slash():
@@ -41,3 +41,9 @@ def test_command_requires_auth_and_unknown_not_handled(client, user_a):
 def test_security_headers_present(client):
     h = client.get("/health").headers
     assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
+
+
+def test_command_parser_imports_without_package_parent_error():
+    from app.commands import parse as compatibility_parse
+    from app.command_parser import parse as parser_parse
+    assert compatibility_parse("show tasks") == parser_parse("show tasks")

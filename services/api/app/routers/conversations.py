@@ -76,7 +76,7 @@ def messages(cid: uuid.UUID, ctx: Ctx = Depends(reader)):
 def _command(ctx: Ctx, text: str) -> str | None:
     """Commands (slash or natural) perform REAL, local actions only. Same engine as the dashboard command bar."""
     from .commands import execute
-    from ..commands import parse
+    from ..command_parser import parse
     p = parse(text)
     if p is None or p.name in ("go", "mode"):  # navigation is a client-side action; keep it out of the transcript
         return None

@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from ..commands import parse
+from ..command_parser import parse
 from ..deps import Ctx, reader, writer
 from ..jobs import run_automation
 from ..models import Automation

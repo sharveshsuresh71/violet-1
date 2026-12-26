@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from ..commands import HELP, Parsed, parse
+from ..command_parser import HELP, Parsed, parse
 from ..deps import Ctx, writer
 from ..models import MemoryEntry, Task
 from ..security import rate_limit

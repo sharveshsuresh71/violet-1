@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-from .commands import parse
+from .command_parser import parse
 from .routers.commands import execute
 from .deps import Ctx
 from .models import Automation, Membership, Message, User, Workspace
