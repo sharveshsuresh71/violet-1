@@ -14,7 +14,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://images.higgs.ai https://d8j0ntlcm91z4.cloudfront.net",            // data: is used for the cached husky avatar stills
   "font-src 'self' data:",
-  "connect-src 'self' blob: data:",       // GLB textures are decoded from blob: URLs
+  "connect-src 'self' blob: data: stun: turn: turns:",       // GLB textures are decoded from blob: URLs
   "media-src 'self' blob:",                // voice playback
   "worker-src 'self' blob:",
   "object-src 'none'",

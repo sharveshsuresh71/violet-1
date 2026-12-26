@@ -23,3 +23,10 @@
 - Vercel: Root Directory `apps/web`; set `API_URL` to the Render origin; redeploy after changing it.
 - Render: Root Directory `services/api`; set `CORS_ORIGINS` to the exact Vercel HTTPS origin, comma-separated, no trailing slash.
 - See DEPLOY.md for the full production checklist.
+
+## Browser calling upgrade (2026-12-26)
+- Added authenticated one-to-one browser audio calls using native WebRTC; media travels peer-to-peer after signaling.
+- Added private invite links/codes, join flow, mute, end-call controls, remote audio playback, and short-lived server-side signaling.
+- Kept the existing Jitsi group video meeting flow as a separate optional feature.
+- No DotVoice, carrier API, external phone service, new npm dependency, or database migration is required.
+- Added `BROWSER_CALLS_SETUP.md` with deployment, single-instance signaling, and TURN reliability notes.

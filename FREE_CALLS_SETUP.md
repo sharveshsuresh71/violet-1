@@ -1,25 +1,30 @@
-# VIOLET free calls provider
+# VIOLET free in-app calling
 
-VIOLET Calls now uses **Jitsi Meet** instead of Daily.co by default.
+VIOLET Calls now supports **direct browser-to-browser audio calling** with the
+browser's native WebRTC APIs. Users sign in to VIOLET, start a call, and share
+the private invite link with another signed-in VIOLET user. No DotVoice,
+Twilio, Exotel, telephone number, external calling website, paid telephony
+account, or extra package is required.
 
-- No Daily.co account, paid plan, or `DAILY_API_KEY` is required.
-- The existing Calls screen and `/api/v1/calls/room` request are preserved.
-- The API returns an unguessable `https://meet.jit.si/...` room URL.
-- The current Calls UI embeds the URL and keeps its invite-link copy action.
-- Optional: set `JITSI_BASE_URL=https://your-jitsi-host.example` to use your
-  own Jitsi deployment. Only a plain HTTPS origin is accepted.
+- Microphone audio is sent directly between the two browsers after WebRTC
+  connects; the VIOLET API only relays the small offer/answer/ICE messages.
+- The caller can mute or end the call. The callee can join from the invite link
+  or paste the call code into Calls.
+- Calls are one-to-one audio. Both participants need VIOLET accounts and
+  microphone permission.
+- Public STUN servers help establish direct connections. Some networks require
+  a TURN relay; see `BROWSER_CALLS_SETUP.md` for the production setup note.
+- Signaling state is in API-process memory for up to one hour. Keep one API
+  instance for this version. A deploy/restart ends active calls; use Redis
+  signaling before running multiple API instances.
+- The existing Jitsi group video meeting option remains available separately.
 
-## Deployment
+## Deploy
 
-1. Deploy this API version.
-2. Redeploy the web app so its Content Security Policy permits `meet.jit.si`.
-3. Remove the old `DAILY_API_KEY` environment variable.
-4. No new environment variable is required for public hosted Jitsi.
+1. Deploy the API and web app from this version.
+2. Serve the VIOLET site over HTTPS (localhost is also a secure context for dev).
+3. Keep the existing session-cookie, authentication, and workspace setup.
+4. Keep one API instance until signaling is moved to a shared store.
+5. Test with two different VIOLET accounts on two devices/networks.
 
-## Free-service limitations
-
-The public `meet.jit.si` service is operated by Jitsi, not VIOLET. Service
-availability, policies, and limits can change. Anyone with the invite link may
-be able to join, so do not use public rooms for sensitive calls. This integration
-does not guarantee two-hour expiry, recording, or uptime. For stronger privacy
-and control, self-host Jitsi.
+No database migration or new environment variable is required.

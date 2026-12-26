@@ -990,37 +990,238 @@ export function Agents({ ws, go }: P & { go: Go }) {
 }
 
 /* ───────────────────────── Calls ───────────────────────── */
+type CallEvent = { seq: number; type: "peer_joined" | "offer" | "answer" | "ice" | "ended"; sender: string; payload: RTCSessionDescriptionInit | RTCIceCandidateInit | Record<string, never> };
 export function Calls({ ws }: P) {
   const toast = useToast();
-  const [room, setRoom] = useState<string | null>(null);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
-  async function start() {
+  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState("Not connected");
+  const [muted, setMuted] = useState(false);
+  const [peerConnected, setPeerConnected] = useState(false);
+  const [showJitsi, setShowJitsi] = useState(false);
+  const [jitsiRoom, setJitsiRoom] = useState<string | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cursorRef = useRef(0);
+  const roleRef = useRef<"caller" | "callee">("caller");
+  const offerSentRef = useRef(false);
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const roomRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("call");
+    if (code) setJoinCode(code);
+  }, []);
+
+  useEffect(() => () => {
+    const id = roomRef.current;
+    roomRef.current = null;
+    if (id) void api(`/calls/p2p/${id}/leave`, { method: "POST", workspaceId: ws.id }).catch(() => undefined);
+    pcRef.current?.close();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+  }, [ws.id]);
+
+  async function signal(type: "offer" | "answer" | "ice", payload: RTCSessionDescriptionInit | RTCIceCandidateInit) {
+    const id = roomRef.current;
+    if (!id) return;
+    await api(`/calls/p2p/${id}/signal`, { method: "POST", body: { type, payload }, workspaceId: ws.id });
+  }
+
+  async function flushIce() {
+    const pc = pcRef.current;
+    if (!pc?.remoteDescription) return;
+    for (const candidate of pendingIceRef.current.splice(0)) {
+      try { await pc.addIceCandidate(candidate); } catch { /* stale ICE candidate */ }
+    }
+  }
+
+  async function makeOffer() {
+    const pc = pcRef.current;
+    if (!pc || offerSentRef.current) return;
+    offerSentRef.current = true;
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await signal("offer", offer);
+      setStatus("Calling… waiting for answer");
+    } catch (e) { toast(msg(e), true); }
+  }
+
+  async function setupPeer() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    streamRef.current = stream;
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+      ],
+    });
+    pcRef.current = pc;
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    pc.ontrack = (event) => {
+      if (audioRef.current) {
+        audioRef.current.srcObject = event.streams[0];
+        void audioRef.current.play().catch(() => setStatus("Tap the audio player to hear the call"));
+      }
+      setStatus("Connected");
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate) void signal("ice", event.candidate.toJSON()).catch((e) => toast(msg(e), true));
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") setStatus("Connected");
+      else if (pc.connectionState === "connecting") setStatus("Connecting audio…");
+      else if (pc.connectionState === "disconnected") setStatus("Connection interrupted");
+      else if (pc.connectionState === "failed") setStatus("Connection failed — try again or use a TURN server");
+    };
+    setReady(true);
+  }
+
+  async function startCall() {
     setBusy(true);
-    try { const r = await api<{ url: string }>("/calls/room", { method: "POST", workspaceId: ws.id }); setRoom(r.url); }
-    catch (x) { toast(msg(x), true); } finally { setBusy(false); }
+    try {
+      const created = await api<{ room_id: string }>("/calls/p2p/rooms", { method: "POST", workspaceId: ws.id });
+      roomRef.current = created.room_id;
+      setRoomId(created.room_id);
+      roleRef.current = "caller";
+      await setupPeer();
+      setStatus("Waiting for the other person to join…");
+    } catch (e) {
+      if (roomRef.current) void api(`/calls/p2p/${roomRef.current}/leave`, { method: "POST", workspaceId: ws.id }).catch(() => undefined);
+      roomRef.current = null; setRoomId(null); toast(msg(e), true);
+    } finally { setBusy(false); }
   }
-  async function copy() {
-    if (!room) return;
-    try { await navigator.clipboard?.writeText(room); toast("Invite link copied"); }
-    catch { toast("Couldn't copy. Select the link and copy it.", true); }
+
+  async function joinCall() {
+    const id = joinCode.trim();
+    if (!id) return;
+    setBusy(true);
+    try {
+      await api("/calls/p2p/join", { method: "POST", body: { room_id: id }, workspaceId: ws.id });
+      roomRef.current = id; setRoomId(id); roleRef.current = "callee";
+      await setupPeer(); setStatus("Joining call…");
+    } catch (e) {
+      if (roomRef.current) void api(`/calls/p2p/${roomRef.current}/leave`, { method: "POST", workspaceId: ws.id }).catch(() => undefined);
+      roomRef.current = null; setRoomId(null); toast(msg(e), true);
+    } finally { setBusy(false); }
   }
+
+  useEffect(() => {
+    if (!roomId || !ready) return;
+    let stopped = false;
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const data = await api<{ events: CallEvent[]; cursor: number; peer_connected: boolean }>(
+          `/calls/p2p/${roomId}/events?after=${cursorRef.current}`, { workspaceId: ws.id });
+        cursorRef.current = data.cursor;
+        setPeerConnected(data.peer_connected);
+        for (const event of data.events) {
+          if (stopped) return;
+          const pc = pcRef.current;
+          if (!pc) return;
+          if (event.type === "peer_joined" && roleRef.current === "caller") {
+            await makeOffer();
+          } else if (event.type === "offer" && roleRef.current === "callee") {
+            await pc.setRemoteDescription(event.payload as RTCSessionDescriptionInit);
+            await flushIce();
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            await signal("answer", answer);
+            setStatus("Connecting audio…");
+          } else if (event.type === "answer" && roleRef.current === "caller") {
+            await pc.setRemoteDescription(event.payload as RTCSessionDescriptionInit);
+            await flushIce();
+            setStatus("Connecting audio…");
+          } else if (event.type === "ice") {
+            const candidate = event.payload as RTCIceCandidateInit;
+            if (pc.remoteDescription) {
+              try { await pc.addIceCandidate(candidate); } catch { /* candidate may be obsolete */ }
+            } else pendingIceRef.current.push(candidate);
+          } else if (event.type === "ended") {
+            setStatus("The other person ended the call");
+            setPeerConnected(false);
+          }
+        }
+      } catch (e) {
+        if (!stopped) setStatus(msg(e));
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 800);
+    void poll();
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [roomId, ready, ws.id]);
+
+  async function endCall() {
+    const id = roomRef.current;
+    roomRef.current = null;
+    if (id) await api(`/calls/p2p/${id}/leave`, { method: "POST", workspaceId: ws.id }).catch(() => undefined);
+    pcRef.current?.close(); pcRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null;
+    if (audioRef.current) audioRef.current.srcObject = null;
+    setRoomId(null); setReady(false); setPeerConnected(false); setMuted(false);
+    setStatus("Call ended"); cursorRef.current = 0; offerSentRef.current = false; pendingIceRef.current = [];
+  }
+
+  async function copyInvite() {
+    if (!roomId) return;
+    const invite = `${window.location.origin}${window.location.pathname}?call=${encodeURIComponent(roomId)}`;
+    try { await navigator.clipboard.writeText(invite); toast("VIOLET call invite copied"); }
+    catch { toast(`Share this call code: ${roomId}`, true); }
+  }
+
+  async function startJitsi() {
+    setBusy(true);
+    try { const r = await api<{ url: string }>("/calls/room", { method: "POST", workspaceId: ws.id }); setJitsiRoom(r.url); }
+    catch (e) { toast(msg(e), true); } finally { setBusy(false); }
+  }
+
   return (
-    <>
-      <PageHead title="Calls" sub="Start a video or voice call. Share the invite link with anyone. Rooms end after two hours." />
-      <section className="card" style={{ padding: 20, display: "grid", gap: 12 }}>
-        {!room && <div><button className="btn" onClick={() => void start()} disabled={busy}><Icon name="phone" />{busy ? "Starting…" : "Start a call"}</button></div>}
-        {room && (
+    <div className="stack-lg">
+      <PageHead title="Calls" sub="Private browser-to-browser audio calls. No phone number, external calling service, or paid telephony account." />
+      <section className="card" style={{ padding: 22, display: "grid", gap: 16 }}>
+        <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div><h3 style={{ margin: 0 }}>VIOLET Web Call</h3><p className="muted small" style={{ margin: "5px 0 0" }}>Audio stays between participants after WebRTC connects.</p></div>
+          <span className={`pill ${peerConnected ? "ok" : "warn"}`}><span className="dot" />{peerConnected ? "Peer joined" : roomId ? "Waiting" : "Ready"}</span>
+        </div>
+        {!roomId ? (
           <>
-            <div className="row small">
-              <span className="grow muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{room}</span>
-              <button className="btn ghost sm" onClick={() => void copy()}>Copy invite link</button>
-              <button className="btn quiet sm" onClick={() => setRoom(null)}>End</button>
+            <button className="btn" onClick={() => void startCall()} disabled={busy}><Icon name="phone" />{busy ? "Starting…" : "Start browser call"}</button>
+            <div style={{ display: "grid", gap: 8 }}>
+              <label className="small muted" htmlFor="violet-call-code">Join someone else's call</label>
+              <input id="violet-call-code" value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Paste VIOLET invite code" autoComplete="off" />
+              <button className="btn ghost" onClick={() => void joinCall()} disabled={busy || !joinCode.trim()}><Icon name="phone" />Join call</button>
             </div>
-            <iframe src={room} title="Violet call" allow="camera; microphone; fullscreen; display-capture; autoplay" style={{ width: "100%", height: 520, border: 0, borderRadius: 16 }} />
+          </>
+        ) : (
+          <>
+            <div className="card" style={{ padding: 18, background: "var(--surface-2, rgba(127,127,127,.08))", display: "grid", gap: 10, textAlign: "center" }}>
+              <div style={{ fontSize: 36 }}>🎙️</div>
+              <strong>{status}</strong>
+              <span className="muted small">{roleRef.current === "caller" ? "You started this call" : "You joined this call"}</span>
+              <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+                <button className="btn ghost sm" onClick={() => void copyInvite()}><Icon name="copy" />Copy invite</button>
+                <button className="btn ghost sm" onClick={() => { const next = !muted; setMuted(next); streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !next; }); }}><Icon name={muted ? "mic-off" : "mic"} />{muted ? "Unmute" : "Mute"}</button>
+                <button className="btn danger sm" onClick={() => void endCall()}><Icon name="phone-off" />End call</button>
+              </div>
+              {roomId && <div className="muted small" style={{ overflowWrap: "anywhere" }}>Invite code: {roomId}</div>}
+            </div>
+            <audio ref={audioRef} autoPlay playsInline controls aria-label="Call audio" style={{ width: "100%" }} />
           </>
         )}
       </section>
-    </>
+      <section className="card" style={{ padding: 18, display: "grid", gap: 10 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <div><strong>Group video meeting</strong><p className="muted small" style={{ margin: "4px 0 0" }}>Keep the existing Jitsi meeting feature.</p></div>
+          <button className="btn ghost sm" onClick={() => setShowJitsi((v) => !v)}>{showJitsi ? "Hide" : "Open"}</button>
+        </div>
+        {showJitsi && !jitsiRoom && <button className="btn ghost" onClick={() => void startJitsi()} disabled={busy}>Create Jitsi meeting</button>}
+        {jitsiRoom && <><div className="row small"><span className="grow muted" style={{ overflowWrap: "anywhere" }}>{jitsiRoom}</span><button className="btn ghost sm" onClick={() => void navigator.clipboard?.writeText(jitsiRoom).then(() => toast("Meeting link copied"))}>Copy link</button><button className="btn quiet sm" onClick={() => setJitsiRoom(null)}>Close</button></div><iframe src={jitsiRoom} title="Violet group meeting" allow="camera; microphone; fullscreen; display-capture; autoplay" style={{ width: "100%", height: 520, border: 0, borderRadius: 16 }} /></>}
+      </section>
+    </div>
   );
 }
 
